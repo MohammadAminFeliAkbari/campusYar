@@ -16,7 +16,9 @@
 # next.js
 /.next/
 /out/
+/src/generated/prisma/
 
+/moreData
 # production
 /build
 

@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CampusYar
 
-## Getting Started
+CampusYar is a modular monolith for campus maintenance management. The Next.js App Router serves the UI and JSON REST endpoints in one project. UI code talks to backend features through HTTP; Route Handlers delegate to domain modules, while Prisma access stays in server-only modules.
 
-First, run the development server:
+## Structure
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```text
+app/                         App Router pages and REST Route Handlers
+src/components/              UI components (HTTP clients only)
+src/modules/<module>/        Domain validation and business logic
+src/lib/server/              Server-only environment and Prisma setup
+prisma/schema.prisma          PostgreSQL data model
+prisma/migrations/            Generated database migrations
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Modules: auth, users, technicians, requests, assignment, telemetry, reports, idempotency, and cache. They are boundaries inside one deployable app, not separate services.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Local setup
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Requirements: Node.js 22.12+, npm, and Docker Compose.
 
-## Learn More
+1. Copy `.env.example` to `.env`, set a random `JWT_SECRET` of at least 32 characters, and update database credentials for your environment. `.env` is ignored by Git. Keep credentials server-side; never prefix them with `NEXT_PUBLIC_`.
+2. Start PostgreSQL and Redis with `docker compose up -d`.
+3. Install dependencies with `npm install` (Prisma Client is generated automatically).
+4. Apply the checked-in initial migration:
 
-To learn more about Next.js, take a look at the following resources:
+   ```bash
+   npm run db:deploy
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+5. Start the app with `npm run dev`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+For schema changes during development, use `npm run db:migrate -- --name describe_change`, then commit the generated migration. Use `npm run db:studio` to inspect the local database. Compose reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `REDIS_PORT` from the environment; defaults support local development. Redis is available at `REDIS_URL` for future cache module integration.
 
-## Deploy on Vercel
+## Development
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- `npm run lint` checks lint rules.
+- `npm test` runs Vitest.
+- `npm run db:generate` regenerates the Prisma client after schema changes.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The starter UI calls `GET /api/health` as JSON. Domain APIs should follow the same Route Handler → module service → repository boundary and validate external input with Zod.
+
+## API and account roles
+
+Authentication endpoints are `POST /api/auth/register` and `POST /api/auth/login`; protected endpoints require `Authorization: Bearer <token>`. Public registration always creates a reporter account and rejects a client-supplied role. Technician and supervisor roles are enforced from the stored user record and must be provisioned through a trusted administrative process.
+
+Maintenance APIs include request create/list, supervisor assignment, status updates with `base_version`, technician telemetry ingestion, and assigned-technician repair reports. See the Route Handlers under `app/api/` and their service schemas for request and response details.
+
+Interactive Swagger UI is available at `/api-docs` and `/docs`; the OpenAPI 3.1 document is served from `/api/openapi`.

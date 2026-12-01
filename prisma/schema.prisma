@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  REPORTER
+  TECHNICIAN
+  SUPERVISOR
+}
+
+enum RequestStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  CANCELLED
+}
+
+enum RequestPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model User {
+  id                 String              @id @default(cuid())
+  email              String              @unique
+  name               String
+  passwordHash       String
+  role               UserRole            @default(REPORTER)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  technician         Technician?
+  reportedRequests   MaintenanceRequest[] @relation("RequestReporter")
+  initiatedAssignments MaintenanceRequest[] @relation("RequestAssignor")
+  repairReports      RepairReport[]
+
+  @@index([role])
+}
+
+model Technician {
+  id          String              @id @default(cuid())
+  userId      String              @unique
+  isAvailable Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills      TechnicianSkill[]
+  location    TechnicianLocation?
+  telemetry   Telemetry[]
+  assignments MaintenanceRequest[] @relation("RequestTechnician")
+
+  @@index([isAvailable])
+}
+
+model Skill {
+  id           String            @id @default(cuid())
+  name         String            @unique
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  technicians  TechnicianSkill[]
+  requestedBy  MaintenanceRequestSkill[]
+}
+
+model TechnicianSkill {
+  technicianId String
+  skillId      String
+  createdAt    DateTime   @default(now())
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  skill        Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([technicianId, skillId])
+  @@index([skillId])
+}
+
+model MaintenanceRequest {
+  id              String           @id @default(cuid())
+  title           String
+  description     String
+  building        String
+  room            String?
+  status          RequestStatus    @default(OPEN)
+  priority        RequestPriority  @default(MEDIUM)
+  reporterId      String
+  assignedByUserId String?
+  technicianId    String?
+  latitude        Decimal?         @db.Decimal(9, 6)
+  longitude       Decimal?         @db.Decimal(9, 6)
+  version         Int              @default(1)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  resolvedAt      DateTime?
+  reporter        User             @relation("RequestReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  assignedBy      User?            @relation("RequestAssignor", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+  technician      Technician?      @relation("RequestTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  telemetry       Telemetry[]
+  repairReports   RepairReport[]
+  requiredSkills  MaintenanceRequestSkill[]
+
+  @@index([status, priority, createdAt])
+  @@index([reporterId, createdAt])
+  @@index([technicianId, status])
+  @@index([assignedByUserId, createdAt])
+  @@index([building, room])
+  @@index([version])
+}
+
+model MaintenanceRequestSkill {
+  maintenanceRequestId String
+  skillId              String
+  maintenanceRequest   MaintenanceRequest @relation(fields: [maintenanceRequestId], references: [id], onDelete: Cascade)
+  skill                Skill              @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([maintenanceRequestId, skillId])
+  @@index([skillId])
+}
+
+model TechnicianLocation {
+  id           String     @id @default(cuid())
+  technicianId String
+  latitude     Decimal    @db.Decimal(9, 6)
+  longitude    Decimal    @db.Decimal(9, 6)
+  accuracyM    Float
+  activityState String    @default("IDLE")
+  recordedAt   DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+
+  @@unique([technicianId])
+  @@index([recordedAt])
+}
+
+model Telemetry {
+  id                 String             @id @default(cuid())
+  source             String
+  eventType          String
+  payload            Json
+  occurredAt         DateTime
+  receivedAt         DateTime           @default(now())
+  latitude           Float
+  longitude          Float
+  accuracyM          Float
+  activityState      String
+  batteryLevel       Float
+  temperatureC       Float
+  locationAccepted   Boolean            @default(false)
+  validationErrors   Json               @default("[]")
+  maintenanceRequestId String?
+  technicianId       String?
+  maintenanceRequest MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id], onDelete: SetNull)
+  technician         Technician?        @relation(fields: [technicianId], references: [id], onDelete: SetNull)
+
+  @@index([source, occurredAt])
+  @@index([eventType, occurredAt])
+  @@index([maintenanceRequestId, occurredAt])
+}
+
+model RepairReport {
+  id                   String            @id @default(cuid())
+  maintenanceRequestId String
+  authorId             String
+  summary              String
+  partsUsed            Json               @default("[]")
+  laborMinutes         Int?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  maintenanceRequest   MaintenanceRequest @relation(fields: [maintenanceRequestId], references: [id], onDelete: Cascade)
+  author               User              @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([maintenanceRequestId, createdAt])
+  @@index([authorId, createdAt])
+}
+
+model IdempotencyRecord {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  scope       String
+  requestHash String
+  response    Json?
+  statusCode  Int?
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@index([scope, expiresAt])
+  @@index([expiresAt])
+}
