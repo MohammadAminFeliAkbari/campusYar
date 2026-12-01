@@ -1,0 +1,3083 @@
+# CampusYar — Complete Full-Stack Project Implementation
+
+You are a senior software architect and full-stack engineer specializing in Next.js, TypeScript, PostgreSQL, Prisma, REST APIs, offline-first systems, sensor-data processing, distributed systems, and modern application development.
+
+Your task is to inspect, design, implement, test, and document the complete **CampusYar (پردیس‌یار)** university maintenance management system.
+
+This is a real university engineering assignment. The objective is not to create a simple CRUD application or a visual prototype. You must implement a complete, functional, testable system that satisfies the assignment requirements.
+
+You must work through the entire project, including:
+
+1. Project analysis and architecture.
+2. Two independent applications.
+3. Central backend and business logic.
+4. Database and Prisma integration.
+5. Authentication and role-based authorization.
+6. Maintenance request management.
+7. Intelligent technician assignment.
+8. GPS and accelerometer dataset processing.
+9. Activity detection and location filtering.
+10. Adaptive battery-aware sampling and transmission.
+11. Offline-first local persistence.
+12. Reliable synchronization and retry mechanisms.
+13. Idempotency and optimistic concurrency.
+14. Complete frontend interfaces.
+15. API documentation with Swagger/OpenAPI.
+16. Automated tests for all required scenarios.
+17. README and deployment instructions.
+18. Final analytical report and AI usage documentation.
+
+Do not stop after creating the architecture or implementing only a subset of the application. Continue until the entire project is implemented and verified.
+
+---
+
+# 1. PROJECT REQUIREMENTS AND CORE OBJECTIVE
+
+CampusYar is a smart university campus maintenance management platform.
+
+The system manages maintenance requests for university facilities, laboratories, equipment, and infrastructure.
+
+The existing traditional process has several problems:
+
+- Maintenance requests are distributed without considering technician skills.
+- Technician location is not considered properly.
+- Technician workload and capacity are ignored.
+- Technicians may lose network connectivity in basements and technical facilities.
+- Work reports may be lost when an application closes.
+- Repeated requests may create duplicate records.
+- Offline changes may overwrite newer server data.
+
+CampusYar must solve these problems through two independent software applications.
+
+## 1.1 Central Platform Server
+
+The central server is responsible for:
+
+- Authentication.
+- Authorization.
+- Input validation.
+- Persistent database storage.
+- Maintenance request management.
+- Technician management.
+- Smart technician assignment.
+- Location and telemetry validation.
+- Caching.
+- Idempotency.
+- Concurrent edit conflict detection.
+- API documentation.
+- Statistics and reporting.
+
+## 1.2 Mobile Technician Node Client
+
+The technician client simulates a mobile technician application.
+
+It must:
+
+- Read actual GPS and accelerometer data from local dataset files.
+- Process and filter sensor data locally.
+- Detect activity states.
+- Handle missing sensor data.
+- Simulate battery percentage and temperature.
+- Adapt sampling and transmission policies.
+- Save drafts and pending operations locally.
+- Continue working when the network is unavailable.
+- Recover local data after the application is closed and restarted.
+- Synchronize pending operations with the central server.
+- Handle duplicate requests and concurrent modification conflicts.
+
+No physical phone, sensor, second computer, or external hardware is required.
+
+Both applications must run locally on one computer.
+
+---
+
+# 2. MANDATORY ARCHITECTURE
+
+## 2.1 Two Independent Applications
+
+The assignment explicitly requires two independent programs.
+
+Implement the project as a Monorepo containing two separately runnable Next.js applications.
+
+Recommended structure:
+
+```text
+campusyar/
+│
+├── apps/
+│   │
+│   ├── server/
+│   │   ├── src/
+│   │   ├── prisma/
+│   │   ├── public/
+│   │   ├── package.json
+│   │   └── ...
+│   │
+│   └── technician-client/
+│       ├── src/
+│       ├── public/
+│       ├── package.json
+│       └── ...
+│
+├── packages/
+│   ├── shared-types/
+│   ├── shared-validation/
+│   └── shared-config/
+│
+├── datasets/
+│   ├── gps+trajectories/
+│   └── smartphone+based+recognition+of+human+activities+and+postural+transitions/
+│
+├── scripts/
+│   ├── prepare-datasets/
+│   └── tests/
+│
+├── docs/
+│   ├── architecture/
+│   ├── api/
+│   ├── analysis-report/
+│   └── ai-usage/
+│
+├── README.md
+├── package.json
+└── ...
+```
+
+This is a suggested structure, not an inflexible requirement. Inspect the existing repository first and adapt it where necessary.
+
+### Application A: Central Server
+
+Use Next.js App Router.
+
+It must contain:
+
+- Backend API Route Handlers.
+- Business logic services.
+- Prisma database access.
+- Authentication.
+- Authorization.
+- Persistent storage.
+- Cache.
+- Swagger documentation.
+- Supervisor dashboard.
+- Reporter dashboard.
+- Technician management interfaces where appropriate.
+
+### Application B: Technician Client
+
+Use a separate Next.js App Router application.
+
+It must contain:
+
+- Technician interface.
+- Local sensor dataset replay.
+- GPS processing.
+- Accelerometer processing.
+- Activity detection.
+- Battery and temperature simulation.
+- Offline drafts.
+- Persistent pending operations queue.
+- Synchronization engine.
+- Conflict management.
+- Technician telemetry interface.
+
+The technician client must run independently of the server application.
+
+For example:
+
+```text
+Central Server:
+http://localhost:3000
+
+Technician Client:
+http://localhost:3001
+
+Swagger:
+http://localhost:3000/docs
+```
+
+Both applications must be independently startable.
+
+### Critical communication rule
+
+The two applications may communicate only through HTTP APIs using JSON.
+
+The technician client must never:
+
+- Import the server's Prisma Client.
+- Connect directly to PostgreSQL.
+- Read the server's database files.
+- Access server internal services directly.
+- Bypass authentication.
+- Modify server data without an HTTP request.
+
+The technician client must have its own independent persistent local storage.
+
+Shared TypeScript types and validation schemas are acceptable, but shared database access is forbidden.
+
+The browser client must communicate with the server through its REST API.
+
+## 2.2 Technology Stack
+
+Use the following technologies where compatible with the existing repository.
+
+### Both applications
+
+- Next.js App Router.
+- TypeScript.
+- React.
+- Tailwind CSS.
+- ESLint.
+- Zod.
+
+### Central server
+
+- Next.js Route Handlers.
+- Prisma ORM.
+- PostgreSQL.
+- JWT authentication.
+- bcrypt or bcryptjs.
+- Secure HTTP-only cookies for browser sessions.
+- Bearer authentication for API clients.
+- TanStack Query for frontend server state.
+- Recharts for statistics.
+- Swagger/OpenAPI.
+
+### Technician client
+
+- Next.js App Router.
+- TypeScript.
+- Tailwind CSS.
+- TanStack Query.
+- Dexie or another suitable IndexedDB wrapper.
+- React Hook Form.
+- Zod.
+- Leaflet for maps if needed.
+- Lucide React.
+
+### Testing
+
+Use the existing test framework if one is already configured.
+
+Otherwise choose suitable tools for:
+
+- Unit tests.
+- API integration tests.
+- Frontend tests.
+- End-to-end assignment scenarios.
+
+Do not introduce unnecessary technologies or microservices.
+
+For this project, a modular monolith inside the central server is preferred.
+
+---
+
+# 3. INITIAL PROJECT INSPECTION
+
+Before implementing anything, inspect the entire repository.
+
+Do not immediately overwrite existing files.
+
+Perform the following:
+
+1. Inspect the complete directory structure.
+2. Read all package.json files.
+3. Identify the installed Next.js version.
+4. Identify the TypeScript configuration.
+5. Inspect existing Prisma schema and migrations.
+6. Inspect existing API routes.
+7. Inspect existing server services.
+8. Inspect existing authentication implementation.
+9. Inspect existing frontend pages and components.
+10. Inspect existing UI conventions and styling.
+11. Inspect all environment variables.
+12. Identify existing database configuration.
+13. Inspect the existing dataset directories.
+14. Identify existing tests.
+15. Identify incomplete or duplicated implementations.
+
+Preserve useful existing code.
+
+Do not create a second implementation of an already working feature.
+
+Do not remove existing user data.
+
+After inspection:
+
+- Write an implementation checklist.
+- Identify necessary architectural changes.
+- Identify missing features.
+- Implement the project without waiting for approval.
+
+If a decision is not explicitly specified, choose a simple, maintainable, and technically sound solution.
+
+Do not ask unnecessary questions.
+
+---
+
+# 4. DATABASE AND PRISMA
+
+Use the existing Prisma schema as the starting point.
+
+The current schema contains these models:
+
+- User
+- Technician
+- Skill
+- TechnicianSkill
+- MaintenanceRequest
+- MaintenanceRequestSkill
+- TechnicianLocation
+- Telemetry
+- RepairReport
+- IdempotencyRecord
+
+The schema uses PostgreSQL.
+
+The existing Prisma generator may look like:
+
+```prisma
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+```
+
+Preserve the current Prisma generator configuration if it is compatible with the installed Prisma version.
+
+Do not blindly replace the schema.
+
+Review all models, fields, relationships, indexes, unique constraints, and enums.
+
+## 4.1 Main Models
+
+### User
+
+A user must contain:
+
+- id
+- email
+- name
+- passwordHash
+- role
+- createdAt
+- updatedAt
+
+Supported roles:
+
+```text
+REPORTER
+TECHNICIAN
+SUPERVISOR
+```
+
+### Technician
+
+A technician must contain:
+
+- id
+- userId
+- isAvailable
+- skills
+- location
+- telemetry
+- assignments
+
+One user may have one technician profile.
+
+### Skill
+
+Represents a technician skill.
+
+Examples:
+
+- ELECTRICAL
+- NETWORK
+- HVAC
+- PLUMBING
+- LAB_EQUIPMENT
+- GENERAL_MAINTENANCE
+
+Allow authorized management of skills.
+
+### MaintenanceRequest
+
+A maintenance request must contain:
+
+- id
+- title
+- description
+- building
+- room
+- status
+- priority
+- reporterId
+- assignedByUserId
+- technicianId
+- latitude
+- longitude
+- version
+- createdAt
+- updatedAt
+- resolvedAt
+
+Use the existing relationships where possible.
+
+### TechnicianLocation
+
+Store the latest accepted location:
+
+- technicianId
+- latitude
+- longitude
+- accuracyM
+- activityState
+- recordedAt
+- updatedAt
+
+Invalid locations must not overwrite the latest accepted location.
+
+### Telemetry
+
+Store telemetry history:
+
+- source
+- eventType
+- payload
+- occurredAt
+- receivedAt
+- latitude
+- longitude
+- accuracyM
+- activityState
+- batteryLevel
+- temperatureC
+- locationAccepted
+- validationErrors
+- maintenanceRequestId
+- technicianId
+
+Do not fabricate missing sensor values.
+
+Allow nullable telemetry fields when the corresponding data does not exist.
+
+### RepairReport
+
+Store:
+
+- maintenanceRequestId
+- authorId
+- summary
+- partsUsed
+- laborMinutes
+- createdAt
+- updatedAt
+
+### IdempotencyRecord
+
+Store:
+
+- key
+- scope
+- requestHash
+- response
+- statusCode
+- createdAt
+- expiresAt
+
+The idempotency key must be unique in the appropriate scope.
+
+## 4.2 Enums
+
+Use these request statuses consistently:
+
+```text
+OPEN
+ASSIGNED
+IN_PROGRESS
+RESOLVED
+CANCELED
+```
+
+If the existing schema uses `CLOSED` or `CANCELLED`, resolve the mismatch consistently.
+
+Do not keep two competing cancellation states.
+
+Priorities:
+
+```text
+LOW
+MEDIUM
+HIGH
+URGENT
+```
+
+Roles:
+
+```text
+REPORTER
+TECHNICIAN
+SUPERVISOR
+```
+
+## 4.3 Database Integrity
+
+Requirements:
+
+- Use foreign keys.
+- Use appropriate unique constraints.
+- Use indexes for common filters.
+- Use transactions for multi-step operations.
+- Prevent duplicate assignments.
+- Prevent duplicate idempotency records.
+- Use database constraints where appropriate.
+- Avoid redundant fields.
+- Use Decimal or another appropriate representation for geographic coordinates.
+- Preserve missing values as null rather than inventing coordinates.
+
+Review whether the existing schema needs additional fields for:
+
+- Assignment history.
+- Location freshness.
+- Automatic versus manually overridden activity.
+- Synchronization context.
+
+Only add fields when they provide a real benefit.
+
+Create safe Prisma migrations for schema changes.
+
+Do not delete or reset existing data.
+
+---
+
+# 5. CENTRAL SERVER IMPLEMENTATION
+
+Keep the backend organized into separate layers.
+
+Recommended structure:
+
+```text
+apps/server/src/
+│
+├── app/
+│   ├── api/
+│   │   ├── auth/
+│   │   ├── requests/
+│   │   ├── technicians/
+│   │   ├── telemetry/
+│   │   ├── statistics/
+│   │   └── openapi.json/
+│   │
+│   ├── docs/
+│   ├── dashboard/
+│   ├── requests/
+│   ├── technicians/
+│   └── ...
+│
+├── server/
+│   ├── auth/
+│   ├── requests/
+│   ├── technicians/
+│   ├── assignment/
+│   ├── telemetry/
+│   ├── synchronization/
+│   ├── idempotency/
+│   ├── cache/
+│   ├── statistics/
+│   └── common/
+│
+├── lib/
+│   ├── prisma.ts
+│   ├── api-response.ts
+│   ├── validation.ts
+│   ├── errors.ts
+│   └── logger.ts
+│
+└── types/
+```
+
+Adapt this structure to the existing repository.
+
+Do not place business logic directly inside Route Handlers.
+
+A Route Handler should generally:
+
+1. Parse the request.
+2. Authenticate the user.
+3. Validate input.
+4. Call the relevant service.
+5. Return the correct HTTP response.
+
+Business logic must live in testable service functions.
+
+---
+
+# 6. AUTHENTICATION AND AUTHORIZATION
+
+Implement complete authentication.
+
+Required features:
+
+- Registration.
+- Login.
+- Logout.
+- JWT generation.
+- JWT validation.
+- Current-user endpoint.
+- Password hashing.
+- Authentication middleware or reusable authentication utilities.
+- Role-based authorization.
+
+## 6.1 Security Rules
+
+- Never return passwordHash.
+- Never store plaintext passwords.
+- Never allow public registration to create a SUPERVISOR.
+- Never allow a user to change their own role.
+- Never trust userId supplied by the frontend.
+- Never trust technicianId supplied by an unauthenticated client.
+- Verify all ownership and permissions on the server.
+- Protect all private API endpoints.
+
+For browser authentication, prefer secure HTTP-only cookies.
+
+For the technician client and Swagger, support:
+
+```http
+Authorization: Bearer <token>
+```
+
+Do not store sensitive tokens in localStorage.
+
+Use appropriate cookie settings:
+
+- HttpOnly.
+- Secure in production.
+- SameSite.
+- Appropriate expiration.
+
+If both cookie and Bearer authentication are supported, use a shared authentication utility.
+
+## 6.2 Role Permissions
+
+### REPORTER
+
+Can:
+
+- Create maintenance requests.
+- View their own requests.
+- View their own request details.
+- Cancel eligible requests.
+
+Cannot:
+
+- Assign technicians.
+- Resolve requests.
+- Submit repair reports.
+- Modify technician data.
+- Access supervisor statistics.
+
+### TECHNICIAN
+
+Can:
+
+- View assigned requests.
+- View their assignments.
+- Update their own availability.
+- Submit their own telemetry.
+- Update their own location through telemetry.
+- Change statuses of their assigned requests according to workflow.
+- Submit repair reports for their assigned requests.
+- View their own telemetry history.
+
+Cannot:
+
+- Modify another technician's data.
+- Submit reports for another technician's requests.
+- Assign other technicians.
+- Perform supervisor-only operations.
+
+### SUPERVISOR
+
+Can:
+
+- View all requests.
+- Assign and reassign technicians.
+- Manage technician availability.
+- Manage technician skills.
+- View all technicians.
+- View campus statistics.
+- View relevant repair reports.
+- Manage requests according to business rules.
+
+All authorization must be enforced by the backend.
+
+Frontend permission checks are only for presentation and must never be treated as security.
+
+Return:
+
+- 401 for unauthenticated requests.
+- 403 for authenticated users without permission.
+
+---
+
+# 7. MAINTENANCE REQUEST MANAGEMENT
+
+Implement complete request management.
+
+Required operations:
+
+- Create request.
+- List requests.
+- Get request details.
+- Update request.
+- Cancel request.
+- Assign technician.
+- Reassign technician.
+- Change request status.
+- List repair reports.
+
+Each request must support:
+
+- Title.
+- Description.
+- Building.
+- Room.
+- Priority.
+- Required skills.
+- Latitude.
+- Longitude.
+- Status.
+- Reporter.
+- Assigned technician.
+- Version.
+
+## 7.1 Request Creation
+
+When a reporter creates a request:
+
+1. Authenticate the user.
+2. Verify REPORTER permission.
+3. Validate all fields.
+4. Verify required skills exist.
+5. Associate the request with the authenticated reporter.
+6. Initialize status to OPEN.
+7. Initialize version to 1.
+8. Save the request using Prisma.
+9. Invalidate relevant caches.
+10. Return the created record.
+
+Never trust reporterId from the request body.
+
+## 7.2 Request Listing
+
+Support:
+
+- Pagination.
+- Search.
+- Status filtering.
+- Priority filtering.
+- Building filtering.
+- Technician filtering.
+- Reporter filtering when authorized.
+- Date filtering.
+- Sorting.
+
+Enforce role-based visibility.
+
+A reporter must not see another reporter's private requests unless explicitly authorized.
+
+## 7.3 Status Workflow
+
+Implement a centralized status transition service.
+
+Normal workflow:
+
+```text
+OPEN
+  |
+  v
+ASSIGNED
+  |
+  v
+IN_PROGRESS
+  |
+  v
+RESOLVED
+```
+
+Cancellation is a separate authorized transition.
+
+Prevent invalid transitions.
+
+Examples:
+
+- A reporter cannot resolve a request.
+- A technician cannot start an unassigned request.
+- A technician cannot resolve another technician's request.
+- A resolved request cannot be treated as active.
+- A canceled request cannot be assigned without an explicitly supported reopening operation.
+- Every successful status mutation increments version.
+- Set resolvedAt when status becomes RESOLVED.
+
+Use explicit business rules instead of accepting arbitrary status changes.
+
+---
+
+# 8. SMART TECHNICIAN ASSIGNMENT
+
+Implement a dedicated technician assignment service.
+
+The system must select a suitable technician using four criteria:
+
+1. Required skill matching.
+2. Available assignment capacity.
+3. Freshness and accuracy of the latest location.
+4. Distance to the maintenance request.
+
+## 8.1 Assignment Rules
+
+A technician must:
+
+- Be active.
+- Be available.
+- Possess all required skills.
+- Have fewer than 3 active assignments.
+- Have a sufficiently recent location.
+- Have acceptable GPS accuracy.
+
+Active assignments are:
+
+```text
+ASSIGNED
+IN_PROGRESS
+```
+
+The maximum active workload is:
+
+```text
+3 requests per technician
+```
+
+A technician with three active assignments must not receive another assignment.
+
+## 8.2 Location Reliability
+
+Do not treat every recorded coordinate as reliable.
+
+Consider:
+
+- Location timestamp.
+- Accuracy in meters.
+- Location acceptance status.
+- Activity state.
+- Missing telemetry.
+- Stale location.
+
+For example, a location older than the configured freshness threshold must not be considered reliable for urgent assignment.
+
+A technician with:
+
+```text
+activityState = MISSING_DATA
+```
+
+must not be treated as having a reliable current location.
+
+A technician with stale or inaccurate location must not be presented as the definitely nearest technician for an urgent request.
+
+## 8.3 Distance
+
+Use the Haversine formula.
+
+Calculate distance between:
+
+- Maintenance request coordinates.
+- Latest accepted technician coordinates.
+
+Do not calculate distance using rejected GPS points.
+
+## 8.4 Assignment Result
+
+Return a clear explanation containing:
+
+- Selected technician.
+- Distance.
+- Skill match.
+- Current active assignment count.
+- Location timestamp.
+- Location accuracy.
+- Location freshness.
+- Assignment decision.
+
+If no eligible technician exists, return a meaningful business error.
+
+## 8.5 Concurrency
+
+Prevent concurrent assignments from exceeding capacity.
+
+A simple count outside a protected transaction is insufficient.
+
+Use an appropriate transaction strategy:
+
+- Serializable transaction isolation where supported.
+- Row locking where appropriate.
+- Conditional updates or another safe capacity reservation strategy.
+
+Test simultaneous assignment attempts.
+
+---
+
+# 9. TECHNICIAN MANAGEMENT
+
+Implement:
+
+- Technician list.
+- Technician details.
+- Availability management.
+- Skill management.
+- Assignment history or current assignments.
+- Latest accepted location.
+- Telemetry history.
+
+Only authorized users can modify technician data.
+
+A technician may update their own availability where allowed.
+
+A supervisor may manage all technicians.
+
+Provide APIs for:
+
+```text
+GET    /api/technicians
+GET    /api/technicians/:id
+PATCH  /api/technicians/:id/availability
+PUT    /api/technicians/:id/skills
+GET    /api/technicians/:id/assignments
+GET    /api/technicians/:id/telemetry
+```
+
+---
+
+# 10. TELEMETRY AND GPS PROCESSING ON THE SERVER
+
+Implement:
+
+```http
+POST /api/telemetry
+```
+
+The technician client sends processed telemetry to the central server.
+
+Accept fields such as:
+
+```json
+{
+  "source": "HAPT_GPS_REPLAY",
+  "eventType": "LOCATION_UPDATE",
+  "occurredAt": "2026-12-01T10:00:00Z",
+  "latitude": 35.7000,
+  "longitude": 51.4000,
+  "accuracyM": 12.5,
+  "activityState": "WALKING",
+  "batteryLevel": 42,
+  "temperatureC": 34,
+  "payload": {}
+}
+```
+
+This is only an example. Adapt the exact contract to the actual data.
+
+## 10.1 Validation
+
+Validate:
+
+- Latitude range: -90 to 90.
+- Longitude range: -180 to 180.
+- Accuracy.
+- Timestamp.
+- Battery percentage: 0 to 100.
+- Temperature.
+- Activity state.
+- Authenticated technician identity.
+
+Do not accept arbitrary technician ownership from the request body.
+
+Associate telemetry with the authenticated technician.
+
+## 10.2 Location Validation
+
+Validate:
+
+- Stale timestamps.
+- Excessive GPS accuracy error.
+- Impossible jumps.
+- Impossible implied speed.
+
+Use consecutive accepted points when calculating implied speed.
+
+Do not overwrite the latest accepted location with invalid telemetry.
+
+Store the telemetry record and its validation results.
+
+Update TechnicianLocation only if the new location is accepted.
+
+Keep the following states distinct:
+
+```text
+STATIONARY
+WALKING
+UNCERTAIN
+IDLE
+MISSING_DATA
+```
+
+Never interpret MISSING_DATA as STATIONARY.
+
+---
+
+# 11. REAL DATASET INTEGRATION
+
+This is a mandatory and important part of the project.
+
+The repository contains two local dataset directories:
+
+```text
+gps+trajectories/
+smartphone+based+recognition+of+human+activities+and+postural+transitions/
+```
+
+The first contains GPS trajectory data.
+
+The second contains smartphone accelerometer and human activity recognition data.
+
+You must inspect these directories and use their actual data.
+
+Do not assume the exact internal structure.
+
+Do not assume filenames, CSV columns, timestamp formats, units, delimiters, or folder hierarchy before inspecting the files.
+
+## 11.1 Dataset Inspection
+
+Recursively inspect both directories.
+
+Identify:
+
+- File names.
+- File formats.
+- Directory structure.
+- CSV headers.
+- Text file structure.
+- Timestamp formats.
+- Coordinate formats.
+- Accelerometer axes.
+- Units.
+- Sampling frequency.
+- Activity labels.
+- User identifiers.
+- Experiment identifiers.
+- Missing values.
+- Available metadata.
+
+Read the dataset documentation if it is available locally.
+
+If documentation is not present, infer file structure only from actual file contents and clearly document the inference.
+
+Do not modify original dataset files.
+
+Do not silently discard useful metadata.
+
+## 11.2 UCI HAPT Dataset
+
+The expected source is:
+
+**UCI Dataset #341 — Smartphone-Based Recognition of Human Activities and Postural Transitions**
+
+Official source:
+
+[https://archive.ics.uci.edu/dataset/341/smartphone+based+recognition+of+human+activities+and+postural+transitions](https://archive.ics.uci.edu/dataset/341/smartphone+based+recognition+of+human+activities+and+postural+transitions)
+
+Relevant files may include:
+
+```text
+RawData/acc_expXX_userYY.txt
+labels.txt
+```
+
+The raw accelerometer data is expected to contain three-axis measurements sampled at approximately 50 Hz.
+
+However, inspect the actual files before implementing the parser.
+
+Use actual accelerometer records.
+
+Use labels.txt to identify labeled activity segments.
+
+Do not fabricate labels or pretend synthetic values are original dataset records.
+
+## 11.3 UCI GPS Trajectories Dataset
+
+The expected source is:
+
+**UCI Dataset #354 — GPS Trajectories**
+
+Official source:
+
+[https://archive.ics.uci.edu/dataset/354/gps+trajectories](https://archive.ics.uci.edu/dataset/354/gps+trajectories)
+
+Relevant files may include:
+
+```text
+go_track_trackspoints.csv
+go_track_tracks.csv
+```
+
+The GPS records contain time and geographic coordinates.
+
+Inspect the actual column names and timestamp structure.
+
+Use actual trajectory records for replay.
+
+Do not replace an available real GPS route with an arbitrary generated route.
+
+## 11.4 Dataset Preparation
+
+Create a deterministic dataset preparation script.
+
+The assignment does not require the entire original datasets to be included in the final ZIP.
+
+Prepare:
+
+- 200–500 consecutive accelerometer samples from a real recording.
+- At least one real GPS route.
+- Required labels or references to labels.
+- A reproducible preparation script.
+
+The prepared samples must be small enough to run quickly on a normal computer.
+
+Add simulated environmental fields:
+
+- Battery percentage.
+- Temperature state.
+- GPS accuracy.
+- A few artificial GPS jumps.
+- A short missing-sensor interval.
+
+Important:
+
+- Keep original measurements unchanged.
+- Mark simulated fields explicitly.
+- Keep artificial GPS jumps distinguishable from original points.
+- Mark missing sensor intervals explicitly.
+- Do not invent timestamps or accuracy values and claim they came from the original dataset.
+- Preserve the original dataset source and record identifiers.
+
+The prepared dataset should be usable offline.
+
+## 11.5 Dataset Reader Architecture
+
+Create separate readers for GPS and accelerometer data.
+
+Suggested normalized types:
+
+```ts
+type GPSRecord = {
+  timestamp: string;
+  latitude: number;
+  longitude: number;
+  accuracyM?: number;
+  sourceRecordId?: string;
+  simulated?: boolean;
+};
+
+type AccelerometerRecord = {
+  timestamp?: string;
+  x: number;
+  y: number;
+  z: number;
+  label?: string;
+  sourceRecordId?: string;
+  simulated?: boolean;
+};
+```
+
+Adapt these types to the actual source format.
+
+Do not invent a timestamp for accelerometer records if the original dataset only provides a sampling rate and sequence index. In that case, derive replay-relative time from the documented sampling frequency and explicitly identify it as derived.
+
+Support large files using streaming or chunked processing.
+
+Do not load entire large datasets into React component state.
+
+## 11.6 Replay Controls
+
+The technician client must provide:
+
+- Dataset selection.
+- GPS route selection.
+- Accelerometer recording selection.
+- Start.
+- Pause.
+- Resume.
+- Stop.
+- Reset.
+- Replay speed.
+- Current record index.
+- Replay progress.
+- Preview of selected data.
+
+Keep GPS and accelerometer timelines separate unless their timestamps can be aligned reliably.
+
+Do not pretend unrelated recordings were captured simultaneously.
+
+If synchronization is needed, implement an explicit alignment strategy and document its assumptions.
+
+---
+
+# 12. CLIENT-SIDE GPS FILTERING
+
+Implement GPS filtering inside the technician client before transmission.
+
+The client must detect and reject:
+
+1. Stale GPS points.
+2. GPS points with excessive accuracy error.
+3. Impossible geographic jumps.
+4. Impossible implied speed.
+
+Example configurable thresholds:
+
+```text
+Maximum age: 120 seconds
+Maximum accuracy: 80 meters
+```
+
+These are example defaults, not hardcoded universal truths.
+
+Allow thresholds to be configured.
+
+## 12.1 Stale Points
+
+Compare the GPS timestamp with the simulated current replay time.
+
+Do not compare old historical dataset dates blindly with the real current date.
+
+The replay clock must be explicit and deterministic.
+
+Reject points that exceed the configured age threshold.
+
+## 12.2 GPS Accuracy
+
+Reject points where:
+
+```text
+accuracyM > configuredMaximumAccuracy
+```
+
+If the original dataset does not contain accuracy information, do not pretend it does.
+
+Use an explicitly simulated accuracy field in the prepared test data and mark it as simulated.
+
+## 12.3 Impossible Jumps
+
+Calculate:
+
+- Distance between consecutive points.
+- Time difference.
+- Implied speed.
+
+Reject physically impossible jumps.
+
+Use a configurable maximum speed threshold appropriate for the simulated technician context.
+
+Record rejected points and the reason for rejection.
+
+Do not silently discard them.
+
+## 12.4 Accepted Location
+
+Every accepted location sent to the server must include:
+
+- Latitude.
+- Longitude.
+- Timestamp.
+- Accuracy.
+- Source.
+- Validation metadata where appropriate.
+
+Rejected points must never update the accepted technician location.
+
+Display accepted and rejected point counts in the client.
+
+---
+
+# 13. ACCELEROMETER ACTIVITY DETECTION
+
+Implement activity detection using the actual accelerometer data.
+
+The assignment requires three states:
+
+```text
+STATIONARY
+WALKING
+UNCERTAIN
+```
+
+When no sensor data exists:
+
+```text
+MISSING_DATA
+```
+
+## 13.1 Acceleration Magnitude
+
+For every sample, calculate:
+
+```text
+magnitude = sqrt(x*x + y*y + z*z)
+```
+
+The original signal may include gravity.
+
+Do not assume the magnitude is already gravity-free.
+
+## 13.2 Sliding Window
+
+Use a sliding window over the acceleration magnitude.
+
+Calculate appropriate features, such as:
+
+- Variance.
+- Standard deviation.
+- Range.
+- Mean.
+- Signal changes.
+
+Use a simple explainable classification method.
+
+Avoid unnecessary machine learning complexity.
+
+## 13.3 Activity Classification
+
+Classify a window as:
+
+- STATIONARY when the signal is sufficiently stable.
+- WALKING when the signal exhibits movement patterns.
+- UNCERTAIN when the evidence is insufficient.
+
+Thresholds must be configurable.
+
+Document how thresholds were selected.
+
+## 13.4 Evaluation Against Labels
+
+Use the labels from the HAPT dataset.
+
+Select several labeled segments.
+
+Compare inferred activity with the corresponding labels.
+
+Create a small evaluation report containing:
+
+- Number of evaluated samples or windows.
+- Classification accuracy.
+- Confusion matrix if practical.
+- Limitations of the simple classifier.
+
+Map original dataset labels explicitly to the project's activity categories.
+
+Do not compare unrelated label categories.
+
+## 13.5 Missing Data
+
+When the sensor has no samples in a replay interval:
+
+```text
+activityState = MISSING_DATA
+```
+
+This is mandatory.
+
+Missing data is not equivalent to stationary activity.
+
+The client must preserve this distinction when sending telemetry.
+
+## 13.6 Manual Override
+
+Allow the technician to manually select:
+
+- STATIONARY.
+- WALKING.
+- UNCERTAIN.
+
+Preserve both values:
+
+- Automatically inferred activity.
+- Manually overridden activity.
+
+Store a flag such as:
+
+```text
+userOverride = true | false
+```
+
+Do not destroy the original automatic classification when a manual override is applied.
+
+---
+
+# 14. ADAPTIVE BATTERY AND TEMPERATURE POLICY
+
+Implement a configurable adaptive sampling and transmission controller.
+
+It must consider:
+
+1. Battery percentage.
+2. Temperature state.
+3. Whether an urgent active mission exists.
+
+Temperature states:
+
+```text
+normal
+warm
+critical
+```
+
+## 14.1 Adaptive Sampling
+
+The controller must adjust:
+
+- Sensor sampling interval.
+- Number of records collected per batch.
+- Transmission frequency.
+- Batch size.
+
+Example behavior:
+
+| Condition                             | Sampling policy                                   |
+| ------------------------------------- | ------------------------------------------------- |
+| Normal battery and normal temperature | Normal sampling                                   |
+| Low battery                           | Reduce sampling frequency and batch transmissions |
+| Warm temperature                      | Reduce workload where appropriate                 |
+| Critical temperature                  | Strongly reduce nonessential sampling             |
+| Urgent active mission                 | Preserve sufficient location freshness            |
+
+These are behavioral requirements, not fixed numerical values.
+
+Choose sensible configurable thresholds.
+
+## 14.2 Adaptive Transmission
+
+Implement two modes:
+
+### Fixed Mode
+
+Send every record individually.
+
+### Adaptive Mode
+
+Collect records and transmit them in batches according to the current policy.
+
+Both modes must process the same prepared data.
+
+## 14.3 Network Request Comparison
+
+At the end of replay, display and print:
+
+- Total number of records.
+- Total network requests in fixed mode.
+- Total network requests in adaptive mode.
+- Reduction in request count.
+- Sampling policy changes.
+- Number of transmitted batches.
+
+Calculate the reduction percentage.
+
+The adaptive mode should reduce requests in suitable low-battery scenarios while preserving urgent mission responsiveness.
+
+Do not fake the comparison.
+
+Count actual simulated or executed HTTP requests consistently.
+
+Provide a deterministic test scenario.
+
+---
+
+# 15. OFFLINE-FIRST TECHNICIAN CLIENT
+
+Offline functionality is a mandatory requirement.
+
+Implement persistent local storage inside the technician client.
+
+Use IndexedDB, preferably through Dexie or a similarly reliable library.
+
+The local database must be independent of PostgreSQL.
+
+## 15.1 Local Stores
+
+Create local stores for:
+
+- Drafts.
+- Pending operations.
+- Telemetry queue.
+- Sync conflicts.
+- Synchronization metadata.
+- Local replay state if needed.
+
+Suggested operation states:
+
+```text
+PENDING
+SYNCING
+SYNCED
+FAILED
+CONFLICT
+```
+
+## 15.2 Offline Detection
+
+Detect:
+
+- ONLINE.
+- OFFLINE.
+- RECONNECTING.
+- SYNCHRONIZING.
+
+Do not rely only on navigator.onLine.
+
+Actual HTTP requests can fail even when the browser reports online.
+
+Implement request-level failure detection.
+
+Show network status clearly in the interface.
+
+Add a development-only control to simulate:
+
+- Network disconnection.
+- Request timeout.
+- Server error.
+- Lost response after server commit.
+
+## 15.3 Draft Persistence
+
+Allow the technician to save:
+
+- Repair report drafts.
+- Pending request updates where applicable.
+- Other supported local work.
+
+Persist drafts in IndexedDB.
+
+Drafts must survive:
+
+- Page refresh.
+- Browser tab closure.
+- Browser restart.
+- Client application restart.
+
+Allow the user to:
+
+- View drafts.
+- Edit drafts.
+- Delete drafts.
+- Resume unfinished work.
+
+Do not silently delete drafts after synchronization unless the user-facing workflow explicitly requires it.
+
+## 15.4 Pending Queue
+
+When an operation cannot be transmitted:
+
+- Save it in IndexedDB.
+- Preserve its operation ID.
+- Preserve its payload.
+- Preserve its creation timestamp.
+- Preserve its baseVersion.
+- Preserve its Idempotency-Key.
+- Preserve its X-Request-ID.
+- Preserve its operation type.
+- Preserve its synchronization state.
+
+The queue must survive a complete application restart.
+
+## 15.5 Synchronization Engine
+
+Implement a dedicated synchronization service.
+
+Requirements:
+
+1. Process pending operations in chronological order.
+2. Use request timeouts.
+3. Use bounded retries.
+4. Preserve Idempotency-Key across retries.
+5. Preserve X-Request-ID where appropriate.
+6. Handle lost responses.
+7. Handle network disconnection.
+8. Handle server errors.
+9. Handle 401 and 403.
+10. Handle 409 conflicts.
+11. Update local state only after server confirmation.
+12. Never silently discard pending operations.
+
+Use bounded retry with a clear maximum attempt count and backoff strategy.
+
+Do not retry permanent validation or authorization failures indefinitely.
+
+## 15.6 Conflict Interface
+
+When the server returns 409:
+
+- Preserve the local version.
+- Preserve the latest server version.
+- Mark the operation as CONFLICT.
+- Display both versions.
+- Explain why the conflict occurred.
+- Let the user decide how to proceed.
+
+Never silently overwrite local or server data.
+
+---
+
+# 16. IDEMPOTENCY AND LOST RESPONSE HANDLING
+
+Implement reliable duplicate prevention.
+
+The following operations must use:
+
+```http
+X-Request-ID: <unique-request-id>
+Idempotency-Key: <unique-operation-key>
+```
+
+At minimum, repair report submissions and queued state-changing operations must support this mechanism.
+
+## 16.1 Idempotency Behavior
+
+The server must:
+
+1. Receive the idempotency key.
+2. Identify the operation scope.
+3. Calculate a deterministic hash of the request payload.
+4. Check whether the key has already been processed.
+5. If the key and payload match, return the previously stored response.
+6. If the key matches but the payload differs, return 409.
+7. If the key is new, execute the operation.
+8. Save the result and idempotency record atomically.
+
+Handle concurrent duplicate requests safely.
+
+Use a database transaction.
+
+Do not create duplicate repair reports.
+
+Implement expiration and cleanup of old idempotency records.
+
+## 16.2 Lost Response Simulation
+
+Implement this exact scenario:
+
+1. Client sends a repair report.
+2. Server commits the report and idempotency record.
+3. Server intentionally drops or simulates losing the response.
+4. Client assumes the request may not have succeeded.
+5. Client retries with the same Idempotency-Key.
+6. Server returns the original result.
+7. No second repair report is created.
+
+The simulation must be deterministic and testable.
+
+Do not implement this only as a visual message.
+
+---
+
+# 17. OPTIMISTIC CONCURRENCY AND VERSION CONTROL
+
+Every maintenance request has an integer version.
+
+When a client reads a request, it receives the current version.
+
+When the client modifies it, it sends the version it originally observed:
+
+```json
+{
+  "baseVersion": 3,
+  "status": "RESOLVED"
+}
+```
+
+## 17.1 Server Behavior
+
+The server must:
+
+1. Read the current record.
+2. Compare the received baseVersion with the current version.
+3. Update only if the versions match.
+4. Increment the version atomically.
+5. Return the updated record.
+
+If the versions differ:
+
+```http
+409 Conflict
+```
+
+Return:
+
+- Conflict message.
+- Latest server record.
+- Latest server version.
+- Relevant conflict metadata.
+
+Do not perform an unconditional update after a separate version check.
+
+Use an atomic conditional update or appropriate transaction.
+
+Distinguish:
+
+- Record not found.
+- Version conflict.
+- Permission failure.
+
+A zero-row update must not automatically be interpreted as a version conflict without checking the actual reason.
+
+---
+
+# 18. CACHING
+
+Implement server-side caching for:
+
+- Maintenance request lists.
+- Campus statistics.
+
+Use a default TTL of approximately:
+
+```text
+10 seconds
+```
+
+Return cache metadata using a header or response metadata:
+
+```http
+X-Cache: HIT
+```
+
+or:
+
+```http
+X-Cache: MISS
+```
+
+Requirements:
+
+- Cache relevant GET results.
+- Invalidate relevant caches after mutations.
+- Never use cache for authorization.
+- Never use cache for assignment capacity.
+- Never use cache for status transitions.
+- Never use cached data as the source of truth for critical decisions.
+- Persistent database remains authoritative.
+
+Implement a cache abstraction so that the implementation can later be replaced with Redis.
+
+A simple in-memory cache is acceptable for the current single-process local deployment, provided its limitations are documented.
+
+---
+
+# 19. REQUIRED REST API CONTRACT
+
+Implement and document at least these endpoints.
+
+## Authentication
+
+```text
+POST   /api/auth/register
+POST   /api/auth/login
+POST   /api/auth/logout
+GET    /api/auth/me
+```
+
+## Maintenance Requests
+
+```text
+POST   /api/requests
+GET    /api/requests
+GET    /api/requests/:id
+PATCH  /api/requests/:id
+POST   /api/requests/:id/assign
+PATCH  /api/requests/:id/status
+POST   /api/requests/:id/reports
+GET    /api/requests/:id/reports
+```
+
+## Technicians
+
+```text
+GET    /api/technicians
+GET    /api/technicians/:id
+PATCH  /api/technicians/:id/availability
+PUT    /api/technicians/:id/skills
+GET    /api/technicians/:id/assignments
+GET    /api/technicians/:id/telemetry
+```
+
+## Telemetry
+
+```text
+POST   /api/telemetry
+GET    /api/telemetry/me
+```
+
+## Statistics
+
+```text
+GET    /api/statistics/overview
+```
+
+Additional endpoints are allowed when they provide a clear architectural benefit.
+
+Use standard HTTP methods.
+
+GET endpoints must never mutate application state.
+
+Use consistent request and response structures.
+
+Use appropriate HTTP status codes:
+
+-
+
+  200.
+-
+
+  201.
+-
+
+  400.
+-
+
+  401.
+-
+
+  403.
+-
+
+  404.
+-
+
+  409.
+- 422 where appropriate.
+- 500 for unexpected internal failures.
+
+Never expose internal stack traces or sensitive server details in production responses.
+
+---
+
+# 20. SWAGGER AND OPENAPI
+
+Implement complete API documentation.
+
+Required URLs:
+
+```text
+/api/openapi.json
+/docs
+```
+
+Document every implemented endpoint.
+
+Include:
+
+- API title.
+- Description.
+- Version.
+- Authentication.
+- Bearer token configuration.
+- Request schemas.
+- Response schemas.
+- Enum values.
+- Query parameters.
+- Pagination.
+- Required headers.
+- Idempotency-Key.
+- X-Request-ID.
+- baseVersion.
+- Error response formats.
+- Example request bodies.
+- Example response bodies.
+
+Document:
+
+-
+
+  200.
+-
+
+  201.
+-
+
+  400.
+-
+
+  401.
+-
+
+  403.
+-
+
+  404.
+-
+
+  409.
+- Other relevant errors.
+
+Swagger's Authorize functionality must work with Bearer authentication.
+
+Keep the OpenAPI specification consistent with actual routes and validation schemas.
+
+Do not create disconnected or fake API documentation.
+
+---
+
+# 21. CENTRAL SERVER FRONTEND
+
+The central server application must include a complete Persian-language interface.
+
+The server frontend should support reporter and supervisor workflows.
+
+Use:
+
+- Persian RTL layout.
+- Vazirmatn or another suitable Persian font.
+- Tailwind CSS.
+- shadcn/ui where compatible.
+- TanStack Query.
+- React Hook Form.
+- Zod.
+- Recharts.
+- Lucide React.
+
+The UI must be professional, responsive, accessible, and consistent.
+
+Avoid excessive gradients and unnecessary decoration.
+
+## 21.1 Authentication Pages
+
+Implement:
+
+- Login.
+- Registration.
+- Logout.
+- Session loading.
+- Protected pages.
+
+Public registration must not allow privileged roles.
+
+## 21.2 Application Layout
+
+Implement:
+
+- Responsive sidebar.
+- Header.
+- User profile.
+- Role-aware navigation.
+- Notification area.
+- Breadcrumbs.
+- Main content layout.
+
+## 21.3 Reporter Dashboard
+
+Show:
+
+- Number of requests submitted.
+- Open requests.
+- Assigned requests.
+- In-progress requests.
+- Resolved requests.
+- Recent requests.
+- Request status.
+
+A reporter must only see data they are authorized to access.
+
+## 21.4 Supervisor Dashboard
+
+Show real API data:
+
+- Total requests.
+- Open requests.
+- Assigned requests.
+- In-progress requests.
+- Resolved requests.
+- Canceled requests.
+- Available technicians.
+- Active technicians.
+- Technicians at capacity.
+- Requests by priority.
+- Requests by building.
+- Average resolution time.
+- Recent maintenance requests.
+
+Use charts where they improve readability.
+
+Do not hardcode statistics.
+
+## 21.5 Request Pages
+
+Implement:
+
+- Request list.
+- Request details.
+- Create request.
+- Edit request where permitted.
+- Assignment interface.
+- Status management.
+
+Support:
+
+- Search.
+- Filters.
+- Sorting.
+- Pagination.
+- Loading states.
+- Empty states.
+- Error states.
+
+## 21.6 Request Creation Form
+
+Fields:
+
+- Title.
+- Description.
+- Building.
+- Room.
+- Priority.
+- Required skills.
+- Latitude.
+- Longitude.
+
+Validate using Zod.
+
+Display field-level errors.
+
+After successful creation, refresh relevant queries and navigate to the new request.
+
+## 21.7 Request Details
+
+Display:
+
+- Title.
+- Description.
+- Status.
+- Priority.
+- Building.
+- Room.
+- Location.
+- Reporter.
+- Assigned technician.
+- Required skills.
+- Created time.
+- Updated time.
+- Version.
+- Repair reports.
+- Assignment information.
+
+Show actions according to the user's permissions.
+
+## 21.8 Technician Management
+
+Supervisor pages must include:
+
+- Technician list.
+- Technician details.
+- Availability.
+- Skills.
+- Workload.
+- Active assignments.
+- Latest accepted location.
+- Location freshness.
+- GPS accuracy.
+
+Show warnings for:
+
+- Missing location.
+- Stale location.
+- Poor GPS accuracy.
+- Full capacity.
+
+## 21.9 Map
+
+Implement a map for maintenance requests and technicians.
+
+Show:
+
+- Request coordinates.
+- Accepted technician locations.
+- Accuracy information.
+- Location timestamps.
+- Assignment locations.
+
+Do not show rejected GPS points as accepted locations.
+
+Ensure the map works with Next.js client components and SSR restrictions.
+
+---
+
+# 22. TECHNICIAN CLIENT FRONTEND
+
+Build a separate, complete Persian RTL application.
+
+This is the interface used by the simulated mobile technician.
+
+It must communicate with the central server through HTTP APIs only.
+
+## 22.1 Technician Dashboard
+
+Show:
+
+- Technician identity.
+- Availability.
+- Assigned requests.
+- Active mission.
+- Current network status.
+- Battery level.
+- Temperature.
+- Current activity.
+- Last accepted location.
+- Pending operations count.
+- Synchronization status.
+
+## 22.2 Mission Pages
+
+Implement:
+
+- Assigned missions.
+- Mission details.
+- Start mission.
+- Update mission status.
+- Submit repair report.
+- Save repair report draft.
+- View synchronization status.
+
+Only allow actions permitted for the authenticated technician.
+
+## 22.3 Sensor Simulation Page
+
+Create a complete replay interface.
+
+Show:
+
+- Selected GPS dataset.
+- Selected accelerometer recording.
+- Replay controls.
+- Current GPS position.
+- Accepted and rejected GPS points.
+- Activity classification.
+- Missing data intervals.
+- Battery.
+- Temperature.
+- Current adaptive policy.
+- Network transmission statistics.
+
+## 22.4 Telemetry Page
+
+Display:
+
+- Latest location.
+- Accuracy.
+- Timestamp.
+- Activity state.
+- Automatic activity state.
+- Manual override state.
+- Battery.
+- Temperature.
+- Accepted/rejected telemetry.
+- Validation reasons.
+
+## 22.5 Offline Queue Page
+
+Display:
+
+- Pending operations.
+- Syncing operations.
+- Failed operations.
+- Conflicts.
+- Successfully synchronized operations.
+
+Allow users to inspect operation details.
+
+Provide a manual synchronization action.
+
+Do not provide a button that falsely marks an operation as synchronized.
+
+## 22.6 Repair Reports
+
+Create a repair report form:
+
+- Summary.
+- Parts used.
+- Labor minutes.
+
+Support:
+
+- Local drafts.
+- Offline submission queue.
+- Idempotency.
+- Request identifiers.
+- Retry.
+- Conflict handling.
+
+---
+
+# 23. FRONTEND AND BACKEND INTEGRATION
+
+All server-managed information must come from real APIs.
+
+Create a centralized API client in each application.
+
+Do not scatter fetch calls across random components.
+
+Use TanStack Query for:
+
+- Queries.
+- Mutations.
+- Caching.
+- Query invalidation.
+- Loading states.
+- Error states.
+
+Create typed API modules for:
+
+```text
+auth
+requests
+technicians
+telemetry
+statistics
+reports
+synchronization
+```
+
+Requirements:
+
+1. Do not call Prisma from Client Components.
+2. Do not bypass REST APIs.
+3. Do not use mock arrays as production records.
+4. Do not hardcode dashboard values.
+5. Do not show fake success messages.
+6. Handle 401 globally.
+7. Handle 403 with clear permission messages.
+8. Handle 409 with conflict handling.
+9. Handle 400 with validation feedback.
+10. Invalidate relevant queries after mutations.
+11. Preserve local operations when offline.
+12. Use shared types or consistent DTO definitions.
+
+The technician client must use the server's public HTTP API contract.
+
+---
+
+# 24. CAMPUS STATISTICS
+
+Implement supervisor-only statistics.
+
+Required metrics:
+
+- Total requests.
+- Open requests.
+- Assigned requests.
+- In-progress requests.
+- Resolved requests.
+- Canceled requests.
+- Requests grouped by priority.
+- Requests grouped by building.
+- Active technicians.
+- Available technicians.
+- Technicians at capacity.
+- Average resolution time.
+
+Use efficient Prisma queries.
+
+Avoid N+1 queries.
+
+Cache appropriate statistics with TTL.
+
+Never use cached statistics for authorization or assignment decisions.
+
+---
+
+# 25. AUTOMATED TESTING
+
+Automated tests are mandatory.
+
+The project must include both unit/integration tests and one assignment-level test script that runs all eight required scenarios.
+
+The tests must work locally without external hardware or internet access.
+
+Use deterministic prepared data.
+
+## 25.1 Backend Tests
+
+Test:
+
+- Registration.
+- Login.
+- Authentication.
+- Authorization.
+- Role restrictions.
+- Request creation.
+- Request listing.
+- Status transitions.
+- Assignment.
+- Technician capacity.
+- Skill matching.
+- Location validation.
+- Telemetry persistence.
+- Idempotency.
+- Optimistic concurrency.
+- Cache invalidation.
+
+## 25.2 Frontend Tests
+
+Test:
+
+- Authentication state.
+- Role-based navigation.
+- Request form validation.
+- Request list filters.
+- Offline draft persistence.
+- Pending queue persistence.
+- Synchronization.
+- Conflict handling.
+- Sensor replay controls.
+- Activity state display.
+
+## 25.3 The Eight Mandatory Assignment Scenarios
+
+Implement an automated script that executes all eight scenarios and prints PASS or FAIL.
+
+### Scenario 1 — Invalid Input
+
+Send incomplete or invalid request data.
+
+Expected:
+
+- Server rejects it.
+- HTTP 400.
+- Clear error response.
+- No invalid record is created.
+- Internal stack traces are not exposed.
+
+### Scenario 2 — Role and Trust Boundary
+
+Authenticate as REPORTER.
+
+Attempt to perform a supervisor-only action, such as assigning a technician or submitting a repair report.
+
+Expected:
+
+```text
+403 Forbidden
+```
+
+The server must enforce this even if the client attempts to bypass its UI.
+
+### Scenario 3 — GPS Jump and Missing Sensor Data
+
+Replay prepared GPS data containing an artificial impossible jump.
+
+Expected:
+
+- Invalid point is rejected.
+- It does not update the accepted location.
+- The rejection reason is recorded.
+- The accelerometer missing interval is explicitly classified as MISSING_DATA.
+- Missing data is not interpreted as STATIONARY.
+
+### Scenario 4 — Adaptive Battery and Temperature Policy
+
+Run the same dataset using:
+
+- Fixed one-by-one transmission.
+- Adaptive transmission.
+
+Use a deterministic low-battery scenario.
+
+Expected:
+
+- Adaptive mode reduces network request count.
+- Request counts are printed.
+- The comparison is reproducible.
+- Urgent mission constraints are respected.
+
+### Scenario 5 — Smart Assignment
+
+Create a maintenance request with required skills.
+
+Create several technicians with different:
+
+- Skills.
+- Availability.
+- Workloads.
+- Locations.
+- Location freshness.
+- GPS accuracy.
+
+Expected:
+
+- Technician has all required skills.
+- Technician is available.
+- Technician has fewer than three active assignments.
+- Technician has fresh and acceptable location.
+- Distance is calculated correctly.
+- The appropriate technician is selected.
+- A full-capacity technician is rejected.
+
+### Scenario 6 — Client Lifecycle Recovery
+
+1. Start the technician client.
+2. Create a draft.
+3. Create pending operations.
+4. Simulate offline mode.
+5. Close or terminate the client process.
+6. Start it again.
+7. Inspect local storage.
+
+Expected:
+
+- Draft is recovered.
+- Pending operations are recovered.
+- Original payloads remain intact.
+- Chronological order is preserved.
+- No operation is silently lost.
+
+For a browser-based client, test persistent IndexedDB across page reload and browser-session restart. Also provide a reproducible procedure for the manual process-restart demonstration.
+
+### Scenario 7 — Lost Response and Idempotency
+
+1. Submit a repair report.
+2. Let the server commit it.
+3. Simulate losing the response.
+4. Retry with the same Idempotency-Key.
+
+Expected:
+
+- Server returns the original result.
+- Only one repair report exists.
+- No duplicate record is created.
+
+### Scenario 8 — Optimistic Concurrency Conflict
+
+1. Client reads a request at version 3.
+2. Another actor updates it to version 4.
+3. Original client sends an update with baseVersion 3.
+
+Expected:
+
+```text
+409 Conflict
+```
+
+The response must include the latest server version and record.
+
+The client must preserve both versions and expose the conflict.
+
+## 25.4 Test Runner
+
+Create a clear command, for example:
+
+```bash
+npm run test:assignment
+```
+
+The command must run all eight scenarios and print a summary.
+
+Example:
+
+```text
+[PASS] Invalid input
+[PASS] Role authorization
+[PASS] GPS jump and missing sensor data
+[PASS] Adaptive transmission
+[PASS] Smart technician assignment
+[PASS] Offline lifecycle recovery
+[PASS] Idempotent retry
+[PASS] Optimistic concurrency
+
+8/8 scenarios passed
+```
+
+Do not print PASS unless the scenario was actually verified.
+
+The test runner must return a non-zero exit code if any required scenario fails.
+
+---
+
+# 26. OPTIONAL BONUS FEATURES
+
+Implement these only after all mandatory requirements work.
+
+Do not sacrifice required features for bonus functionality.
+
+## 26.1 Open-Meteo Integration
+
+Optional:
+
+Use the free Open-Meteo API to obtain weather information for outdoor maintenance requests.
+
+Official documentation:
+
+[https://open-meteo.com/en/docs](https://open-meteo.com/en/docs)
+
+Requirements:
+
+- Use HTTP GET.
+- No API key.
+- Cache results.
+- Provide offline fallback.
+- Do not make the entire application depend on this external API.
+- Clearly separate real weather data from simulated temperature data.
+
+## 26.2 Real-Time Notifications
+
+Optional:
+
+Implement WebSocket or Server-Sent Events.
+
+Use it for notifications such as:
+
+- Assignment changes.
+- Request status changes.
+- New missions.
+- Synchronization notifications.
+
+Do not move critical authorization or assignment decisions into an asynchronous notification channel.
+
+## 26.3 AI Repair Summary Assistant
+
+Optional:
+
+Implement an AI assistant that summarizes technician repair reports.
+
+Requirements:
+
+- AI may suggest summaries.
+- Human must review and approve.
+- Server must enforce authorization.
+- AI must not directly perform sensitive operations.
+- AI must not bypass idempotency or version checks.
+
+---
+
+# 27. ANALYTICAL REPORT
+
+Create a Persian analytical report of approximately 2–3 pages.
+
+The report must answer all four topics from the assignment.
+
+Do not write generic textbook explanations.
+
+Refer directly to the implemented CampusYar architecture and code.
+
+## 27.1 Digital Transformation and Incentives
+
+Explain:
+
+- The five pillars of information technology as applied to CampusYar.
+- How the platform creates reciprocal network effects.
+- How more reporters and technicians can improve platform value.
+- Why measuring technicians only by the number of closed tickets may create perverse incentives.
+- How quality, complexity, response time, and user satisfaction should also be considered.
+
+## 27.2 Service Architecture and Communication
+
+Explain:
+
+- Why a modular monolith is suitable for this project's scale.
+- Why unnecessary microservices would add complexity.
+- How modules are separated inside the central server.
+- If SMS notification becomes a separate service, why authorization and assignment should remain synchronous.
+- Why notification delivery can be asynchronous and event-driven.
+
+## 27.3 Device, Edge, and Cloud
+
+Explain:
+
+- Why GPS filtering and accelerometer activity detection are performed locally.
+- Why offline persistence belongs to the technician client.
+- Why authentication, authorization, assignment, and persistent central state belong to the server.
+- How an edge gateway could be introduced in university workshop buildings.
+- Which operations should run at the edge.
+- Which operations should remain centralized.
+- Why an AI assistant must not directly execute sensitive operations without human approval and server-side authorization.
+
+## 27.4 Two Real Programming Bugs
+
+Document two actual bugs encountered during implementation.
+
+For each bug, include:
+
+- What happened.
+- The root cause.
+- How it was diagnosed.
+- How it was fixed.
+- Which code or test demonstrates the fix.
+
+Do not invent bugs.
+
+If no real bugs have occurred yet, maintain a development log and document two actual issues encountered during testing or implementation.
+
+---
+
+# 28. AI USAGE DOCUMENTATION
+
+The assignment permits AI assistance, but requires transparent documentation.
+
+Create a section in the analytical report or a separate file:
+
+```text
+docs/ai-usage/AI_USAGE.md
+```
+
+Record:
+
+- Main AI interactions.
+- Purpose of each interaction.
+- Which implementation areas were assisted.
+- What code was reviewed or modified by the developer.
+- What was independently tested.
+
+You must document at least one incomplete or incorrect AI suggestion that was critically reviewed and corrected.
+
+Do not fabricate an AI mistake.
+
+Use an actual suggestion from the development process, explain why it was incorrect or incomplete, and document the correction.
+
+The final project must remain understandable and defensible by the student.
+
+---
+
+# 29. README AND EXECUTION DOCUMENTATION
+
+Create a comprehensive Persian README.md.
+
+It must explain:
+
+## Project Overview
+
+- What CampusYar does.
+- The two independent applications.
+- Main architecture.
+- Main features.
+
+## Requirements
+
+- Node.js version.
+- npm or package manager version.
+- PostgreSQL version.
+- Required tools.
+
+## Installation
+
+Provide exact commands for a fresh environment.
+
+## Environment Variables
+
+Create:
+
+```text
+.env.example
+```
+
+Include placeholders only.
+
+Never include real secrets.
+
+Document variables for:
+
+- Database URL.
+- JWT secret.
+- Application URLs.
+- Authentication settings.
+- Dataset paths.
+- Optional external services.
+
+## Database Setup
+
+Document:
+
+- PostgreSQL setup.
+- Prisma generation.
+- Migration commands.
+- Seed commands if applicable.
+
+## Starting the Applications
+
+Document exact commands to run:
+
+- Central server.
+- Technician client.
+
+Both must run independently.
+
+## API Documentation
+
+Document:
+
+```text
+http://localhost:3000/docs
+```
+
+Include the OpenAPI JSON endpoint.
+
+## Dataset Preparation
+
+Explain:
+
+- Original dataset directories.
+- Dataset file selection.
+- Preparation script.
+- Generated sample files.
+- How to change selected recordings.
+- How to run replay offline.
+
+## Offline Simulation
+
+Explain how to:
+
+- Disconnect the client.
+- Create a local draft.
+- Queue an operation.
+- Close and reopen the client.
+- Reconnect.
+- Synchronize.
+- Inspect conflicts.
+
+## Testing
+
+Document exact commands for:
+
+- Unit tests.
+- Integration tests.
+- Frontend tests.
+- All eight assignment scenarios.
+
+A person who has never seen the repository must be able to run the project by following the README.
+
+---
+
+# 30. FINAL DELIVERY STRUCTURE
+
+Prepare the repository for final submission.
+
+The final ZIP must contain:
+
+```text
+campusyar/
+│
+├── apps/
+│   ├── server/
+│   └── technician-client/
+│
+├── packages/
+│   ├── shared-types/
+│   └── shared-validation/
+│
+├── datasets/
+│   ├── prepared/
+│   └── preparation scripts/
+│
+├── scripts/
+│   └── assignment-tests/
+│
+├── docs/
+│   ├── analysis-report/
+│   ├── ai-usage/
+│   └── architecture/
+│
+├── README.md
+├── .env.example
+└── ...
+```
+
+Include:
+
+- Server source code.
+- Technician client source code.
+- Prepared dataset slices.
+- Dataset preparation script.
+- Automated test script.
+- README.
+- Analytical report.
+- AI usage log.
+- Required configuration examples.
+
+Do not include:
+
+- node_modules.
+- .venv.
+- target.
+- bin.
+- obj.
+- Compiled binaries.
+- Large unnecessary original datasets.
+- Real secrets.
+- Local database files containing personal or development credentials.
+
+Create the final ZIP using the required student identifier as the filename only if that identifier is available in the project configuration. Otherwise document the expected filename without inventing an identifier.
+
+---
+
+# 31. IMPLEMENTATION ORDER
+
+Implement the project in a controlled sequence.
+
+Do not try to build every feature simultaneously.
+
+Use the following phases.
+
+## Phase A — Inspect and Plan
+
+- Inspect the repository.
+- Inspect the existing Prisma schema.
+- Inspect dataset folders.
+- Identify current implementation.
+- Create an implementation checklist.
+
+## Phase B — Architecture and Database
+
+- Establish the two independent applications.
+- Configure shared types.
+- Configure environment variables.
+- Configure PostgreSQL.
+- Review Prisma schema.
+- Create safe migrations.
+- Verify Prisma Client generation.
+
+## Phase C — Central Backend
+
+Implement in this order:
+
+1. Database access.
+2. Shared validation.
+3. Authentication.
+4. Authorization.
+5. Request management.
+6. Technician management.
+7. Status workflow.
+8. Smart assignment.
+9. Telemetry.
+10. GPS validation.
+11. Idempotency.
+12. Optimistic concurrency.
+13. Cache.
+14. Statistics.
+15. Swagger.
+
+Test each module before moving forward.
+
+## Phase D — Dataset Processing
+
+- Inspect actual files.
+- Implement GPS reader.
+- Implement accelerometer reader.
+- Implement preparation script.
+- Prepare real sample slices.
+- Implement GPS filtering.
+- Implement activity detection.
+- Implement missing-data handling.
+- Implement manual override.
+- Evaluate against labels.
+- Implement adaptive sampling.
+- Compare transmission counts.
+
+## Phase E — Technician Client
+
+- Create authentication.
+- Create technician dashboard.
+- Create mission pages.
+- Create sensor replay.
+- Create telemetry display.
+- Implement IndexedDB.
+- Implement drafts.
+- Implement pending queue.
+- Implement synchronization.
+- Implement conflict handling.
+- Implement network failure simulation.
+
+## Phase F — Central Frontend
+
+- Authentication pages.
+- Reporter dashboard.
+- Supervisor dashboard.
+- Request management.
+- Technician management.
+- Assignment interface.
+- Map.
+- Statistics.
+- Repair report viewing.
+
+## Phase G — Integration
+
+- Connect technician client to server APIs.
+- Connect central frontend to server APIs.
+- Verify authentication.
+- Verify role restrictions.
+- Verify telemetry flow.
+- Verify offline queue.
+- Verify synchronization.
+- Verify idempotency.
+- Verify version conflicts.
+
+## Phase H — Tests and Documentation
+
+- Unit tests.
+- API tests.
+- Frontend tests.
+- Eight assignment scenarios.
+- README.
+- Analytical report.
+- AI usage log.
+- Final ZIP preparation.
+
+---
+
+# 32. FINAL VERIFICATION CHECKLIST
+
+Before declaring the project complete, verify every item.
+
+## Architecture
+
+- [ ] Two independent Next.js applications exist.
+- [ ] Central server can run independently.
+- [ ] Technician client can run independently.
+- [ ] Both communicate only through HTTP and JSON.
+- [ ] Client local storage is independent of PostgreSQL.
+- [ ] No direct client database access exists.
+
+## Database
+
+- [ ] Prisma schema validates.
+- [ ] Prisma Client generates successfully.
+- [ ] Migrations are safe.
+- [ ] Relations are correct.
+- [ ] Constraints and indexes are appropriate.
+
+## Backend
+
+- [ ] Authentication works.
+- [ ] Authorization works.
+- [ ] Request management works.
+- [ ] Status workflow works.
+- [ ] Technician management works.
+- [ ] Smart assignment works.
+- [ ] Capacity limit works.
+- [ ] GPS validation works.
+- [ ] Telemetry persistence works.
+- [ ] Cache works.
+- [ ] Cache invalidation works.
+- [ ] Idempotency works.
+- [ ] Optimistic concurrency works.
+- [ ] Statistics work.
+- [ ] Swagger works.
+
+## Dataset
+
+- [ ] Both dataset directories were inspected.
+- [ ] Actual GPS records are used.
+- [ ] Actual accelerometer records are used.
+- [ ] Actual labels are used for evaluation.
+- [ ] Prepared data is deterministic.
+- [ ] GPS artificial jumps are distinguishable.
+- [ ] Missing sensor intervals are distinguishable.
+- [ ] Original files remain unchanged.
+
+## Sensor Processing
+
+- [ ] GPS stale-point filtering works.
+- [ ] GPS accuracy filtering works.
+- [ ] GPS jump filtering works.
+- [ ] Accepted points include timestamp and accuracy.
+- [ ] Activity classification works.
+- [ ] Missing data becomes MISSING_DATA.
+- [ ] Manual override works.
+- [ ] Adaptive policy works.
+- [ ] Fixed and adaptive request counts are compared.
+
+## Offline Functionality
+
+- [ ] Drafts persist.
+- [ ] Pending queue persists.
+- [ ] Restart recovery works.
+- [ ] Synchronization works.
+- [ ] Bounded retries work.
+- [ ] Lost response simulation works.
+- [ ] Idempotent retry works.
+- [ ] Version conflict handling works.
+- [ ] Local and server versions are preserved.
+
+## Frontend
+
+- [ ] Central server frontend works.
+- [ ] Technician client frontend works.
+- [ ] Persian RTL layout works.
+- [ ] Role-based navigation works.
+- [ ] Forms validate correctly.
+- [ ] Loading states exist.
+- [ ] Error states exist.
+- [ ] Empty states exist.
+- [ ] Real API data is used.
+- [ ] No fake success messages exist.
+- [ ] Responsive design works.
+
+## Testing and Delivery
+
+- [ ] Unit tests pass.
+- [ ] API tests pass.
+- [ ] Frontend tests pass.
+- [ ] Eight assignment scenarios pass.
+- [ ] README is complete.
+- [ ] Analytical report is complete.
+- [ ] AI usage log is complete.
+- [ ] ZIP contains required files.
+- [ ] ZIP excludes unnecessary dependencies and binaries.
+
+---
+
+# 33. FINAL RESPONSE REQUIRED FROM YOU
+
+After completing the implementation, provide a concise but detailed engineering report containing:
+
+1. What was already present in the repository.
+2. What architecture was implemented.
+3. How the two independent applications communicate.
+4. Database changes and migrations.
+5. Implemented backend modules.
+6. Implemented API endpoints.
+7. Swagger URL.
+8. Central server frontend pages.
+9. Technician client frontend pages.
+10. Dataset files inspected and selected.
+11. Dataset preparation details.
+12. GPS processing approach.
+13. Accelerometer activity detection approach.
+14. Adaptive sampling policy.
+15. Offline storage and synchronization design.
+16. Idempotency implementation.
+17. Optimistic concurrency implementation.
+18. Automated test results.
+19. Exact commands to run both applications.
+20. Exact commands to run all eight assignment scenarios.
+21. Remaining limitations, if any.
+22. Location of the analytical report and AI usage log.
+23. Final submission ZIP location, if you actually created it.
+
+Be honest about incomplete features.
+
+Do not claim a test passed unless it was executed.
+
+Do not claim real dataset integration unless actual dataset files were inspected and used.
+
+Do not stop after generating a plan.
+
+**Your final objective is a complete, working, integrated, independently runnable CampusYar system that satisfies the university assignment and can be demonstrated locally.**

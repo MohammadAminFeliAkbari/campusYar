@@ -5,6 +5,7 @@ describe("OpenAPI document", () => {
   it("documents the implemented REST endpoints", () => {
     expect(openApiDocument.paths).toEqual({
       "/api/openapi": { get: expect.any(Object) },
+      "/api/openapi.json": { get: expect.any(Object) },
       "/api/health": { get: expect.any(Object) },
       "/api/auth/register": { post: expect.any(Object) },
       "/api/auth/login": { post: expect.any(Object) },
@@ -19,8 +20,13 @@ describe("OpenAPI document", () => {
       "/api/technicians/{id}/availability": { patch: expect.any(Object) },
       "/api/technicians/{id}/skills": { put: expect.any(Object) },
       "/api/technicians/{id}/assignments": { get: expect.any(Object) },
+      "/api/technicians/{id}/telemetry": { get: expect.any(Object) },
       "/api/statistics/overview": { get: expect.any(Object) },
       "/api/telemetry": { post: expect.any(Object) },
+      "/api/telemetry/batch": { post: expect.any(Object) },
+      "/api/telemetry/me": { get: expect.any(Object) },
+      "/api/auth/logout": { post: expect.any(Object) },
+      "/api/skills": { get: expect.any(Object) },
     });
   });
 

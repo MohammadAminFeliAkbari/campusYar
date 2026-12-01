@@ -42,14 +42,17 @@ export async function assignNearestEligibleTechnician(user: AuthenticatedUser, r
     const initialTechnicians = await assignment.findAvailableTechnicians(tx);
     await assignment.lockTechnicians(tx, initialTechnicians.map(({ id }) => id));
     const technicians = await assignment.findAvailableTechnicians(tx);
-    const eligible = technicians.filter((technician) => {
+    const evaluated = technicians.map((technician) => {
       const skillIds = new Set(technician.skills.map(({ skillId }) => skillId));
       const location = technician.location;
-      if (!requiredSkillIds.every((skillId) => skillIds.has(skillId)) || !location || ["OFFLINE", "MISSING_DATA"].includes(location.activityState)) return false;
+      const skillsMatch = requiredSkillIds.every((skillId) => skillIds.has(skillId));
+      if (!skillsMatch || !location || ["OFFLINE", "MISSING_DATA"].includes(location.activityState)) return { technician, eligible: false, skillsMatch };
       const age = now.getTime() - location.recordedAt.getTime();
-      if (age < 0 || age > maxAgeMs || location.accuracyM > maxAccuracyM) return false;
-      return Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude));
+      if (age < 0 || age > maxAgeMs || location.accuracyM > maxAccuracyM) return { technician, eligible: false, skillsMatch };
+      const valid = Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude));
+      return { technician, eligible: valid, skillsMatch };
     });
+    const eligible = evaluated.filter(({ eligible: isEligible }) => isEligible).map(({ technician }) => technician);
 
     const openJobCounts = await assignment.countOpenJobs(tx, eligible.map(({ id }) => id), requestId);
     const available = eligible
@@ -77,7 +80,13 @@ export async function assignNearestEligibleTechnician(user: AuthenticatedUser, r
       assignment: {
         technicianId: selected.id,
         distanceMeters: available[0]!.distance,
-        explanation: `Selected as the nearest available technician with all required skills, sufficient capacity, and a recent accurate location.`,
+        skillMatch: true,
+        activeAssignmentCount: openJobCounts.get(selected.id) ?? 0,
+        locationRecordedAt: selected.location!.recordedAt.toISOString(),
+        gpsAccuracyM: selected.location!.accuracyM,
+        locationFreshnessMs: now.getTime() - selected.location!.recordedAt.getTime(),
+        decision: "ASSIGNED_NEAREST_ELIGIBLE",
+        explanation: `Selected ${selected.id}: all ${requiredSkillIds.length} required skills match, with ${openJobCounts.get(selected.id) ?? 0} active assignments and a fresh location (${selected.location!.accuracyM}m accuracy).`,
       },
     };
   });

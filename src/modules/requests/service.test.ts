@@ -21,7 +21,7 @@ describe("request status concurrency and ownership", () => {
 
   it("returns a conflict with the latest request when the base version is stale", async () => {
     await expect(updateMaintenanceRequestStatus(reporter, "request-1", {
-      status: "CANCELLED", base_version: 3,
+      status: "CANCELED", baseVersion: 3,
     })).rejects.toMatchObject({
       status: 409,
       code: "VERSION_CONFLICT",
@@ -33,7 +33,7 @@ describe("request status concurrency and ownership", () => {
   it("prevents a reporter from changing another user's request", async () => {
     vi.mocked(findRequestForStatus).mockResolvedValue({ ...current, reporterId: "someone-else" } as never);
     await expect(updateMaintenanceRequestStatus(reporter, "request-1", {
-      status: "CANCELLED", base_version: 4,
+      status: "CANCELED", baseVersion: 4,
     })).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
   });
 

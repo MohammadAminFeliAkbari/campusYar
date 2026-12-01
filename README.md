@@ -1,49 +1,58 @@
-# CampusYar
+# CampusYar (پردیس‌یار)
 
-CampusYar is a modular monolith for campus maintenance management. The Next.js App Router serves the UI and JSON REST endpoints in one project. UI code talks to backend features through HTTP; Route Handlers delegate to domain modules, while Prisma access stays in server-only modules.
+CampusYar is a modular monolith central server plus an independently runnable technician web client. The client communicates with the server only through its JSON HTTP API. The technician client has no Prisma dependency and no direct database connection.
 
-## Structure
+## Workspace layout
 
 ```text
-app/                         App Router pages and REST Route Handlers
-src/components/              UI components (HTTP clients only)
-src/modules/<module>/        Domain validation and business logic
-src/lib/server/              Server-only environment and Prisma setup
-prisma/schema.prisma          PostgreSQL data model
-prisma/migrations/            Generated database migrations
+app/                         Central Next.js App Router server and REST APIs
+src/modules/                 Server business logic and repositories
+apps/server/                 Workspace commands for the preserved central app
+apps/technician-client/      Independent Next.js technician app (port 3001)
+packages/shared-types/       Shared API DTOs
+packages/shared-validation/  Shared Zod contracts
+prisma/                      PostgreSQL schema and data-preserving migrations
+moreData/clientData/         Original GPS and activity datasets (Phase 2)
 ```
 
-Modules: auth, users, technicians, requests, assignment, telemetry, reports, idempotency, and cache. They are boundaries inside one deployable app, not separate services.
+The central app remains at the repository root to preserve existing source paths, migrations, and deployment behavior. Start it with `npm run dev` or `npm run dev:server`. Start the technician app independently with `npm run dev:technician`. They use `http://localhost:3000` and `http://localhost:3001` respectively.
 
-## Local setup
+The technician login keeps the bearer token only in application memory and calls the central API. On logout or page reload it must authenticate again. Local browser storage is not used for credentials. Set `NEXT_PUBLIC_SERVER_API_URL` to the server API base URL when running across different hosts. Local development CORS permits only the technician app's localhost origins.
 
-Requirements: Node.js 22.12+, npm, and Docker Compose.
+## Offline synchronization (Phase 3)
 
-1. Copy `.env.example` to `.env`, set a random `JWT_SECRET` of at least 32 characters, and update database credentials for your environment. `.env` is ignored by Git. Keep credentials server-side; never prefix them with `NEXT_PUBLIC_`.
-2. Start PostgreSQL and Redis with `docker compose up -d`.
-3. Install dependencies with `npm install` (Prisma Client is generated automatically).
-4. Apply the checked-in initial migration:
+Open the technician Sensor Simulation at `http://localhost:3001/` and the focused offline workbench at `http://localhost:3001/offline`. The browser IndexedDB database `campusyar-technician` contains `drafts`, `operations`, `telemetry`, `conflicts`, `metadata`, and `replay` object stores. Pending operations keep their original payload, operation ID, creation time, base version, idempotency key, request ID, retry count, and last error. Successful operations remain in local history; repair drafts are retained after submission until the technician removes them.
 
-   ```bash
-   npm run db:deploy
-   ```
+The sync service serializes triggers within a tab and atomically claims each operation in IndexedDB with an expiring lease across tabs. It sends operations in creation order, uses a 12-second request timeout, and allows five total attempts with 1, 2, 4, and 8-second retry delays. Validation, authorization, not-found, and conflict responses stop automatic retries. Conflicts preserve both submitted data and the server's latest record for explicit review. Bearer tokens exist only in page memory, never in IndexedDB or localStorage.
 
-5. Start the app with `npm run dev`.
+The offline workbench exposes development-only controls for disconnect, timeout, server failure, and lost response after commit. The sensor replay page queues failed telemetry records in the same IndexedDB operation store. Each changing request uses `Idempotency-Key` and `X-Request-ID`; the server serializes duplicates by database advisory lock and writes the result in the same PostgreSQL transaction as the mutation. Idempotency records expire after 24 hours; run `npm run db:cleanup-idempotency` periodically to remove expired rows. The migration is additive and does not reset existing data.
 
-For schema changes during development, use `npm run db:migrate -- --name describe_change`, then commit the generated migration. Use `npm run db:studio` to inspect the local database. Compose reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `REDIS_PORT` from the environment; defaults support local development. Redis is available at `REDIS_URL` for future cache module integration.
+Request status changes use atomic conditional updates against `baseVersion`. Request lists and supervisor statistics use a replaceable in-memory cache with a 10-second TTL and `X-Cache: HIT|MISS`; it is process-local and must be replaced with shared storage when deploying multiple server processes. Assignment, authorization, and status decisions always use the database.
 
-## Development
+API docs: `http://localhost:3000/docs`; OpenAPI JSON: `http://localhost:3000/api/openapi.json`.
 
-- `npm run lint` checks lint rules.
-- `npm test` runs Vitest.
-- `npm run db:generate` regenerates the Prisma client after schema changes.
+## Setup
 
-The starter UI calls `GET /api/health` as JSON. Domain APIs should follow the same Route Handler → module service → repository boundary and validate external input with Zod.
+Requirements: Node.js 22.12+, npm, Docker Compose, and PostgreSQL.
 
-## API and account roles
+1. Copy `.env.example` to `.env`, use a random `JWT_SECRET` of at least 32 characters, and configure database credentials.
+2. Start PostgreSQL with `docker compose up -d`.
+3. Install with `npm install`.
+4. Apply migrations with `npm run db:deploy`.
+5. Run either app with `npm run dev:server` or `npm run dev:technician`.
 
-Authentication endpoints are `POST /api/auth/register` and `POST /api/auth/login`; protected endpoints require `Authorization: Bearer <token>`. Public registration always creates a reporter account and rejects a client-supplied role. Technician and supervisor roles are enforced from the stored user record and must be provisioned through a trusted administrative process.
+Useful commands: `npm run db:generate`, `npm run db:seed`, `npm run lint`, and `npm test`.
 
-Maintenance APIs include request create/list, supervisor assignment, status updates with `base_version`, technician telemetry ingestion, and assigned-technician repair reports. See the Route Handlers under `app/api/` and their service schemas for request and response details.
+## Backend
 
-Interactive Swagger UI is available at `/api-docs` and `/docs`; the OpenAPI 3.1 document is served from `/api/openapi`.
+Authentication supports register, login, logout, and current user endpoints. Browser authentication uses an HTTP-only cookie; API tools and the technician client use `Authorization: Bearer <token>`. Public registration always creates a reporter. Role and ownership checks are enforced by server modules.
+
+Requests support list, create, detail, edit, assignment, status transitions, and repair reports. Listing supports paging, sorting, status, priority, building, technician, reporter, and date filters. Mutations use request versions. The request lifecycle is `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, or `CANCELED`.
+
+Technician assignment locks candidate technician rows in a database transaction before workload checks, then assigns within the same transaction. It rejects missing, stale, inaccurate, offline, or otherwise unreliable locations. The decision response contains distance, skill match, workload, location timestamp, accuracy, freshness, and decision reason.
+
+The `/docs` and `/api-docs` routes provide Swagger UI; `/api/openapi.json` serves the OpenAPI contract. `prisma/migrations/202612010001_request_status_contract` maps legacy canceled/closed states without deleting requests. Migration `202612010002_nullable_sensor_values` permits absent battery and temperature observations.
+
+## Scope
+
+The original datasets are preserved under `moreData/clientData`. Prepared offline replay data, GPS filtering, activity classification, battery-aware batching, and the Sensor Simulation page are implemented in Phase 2. Run `npm run sensor:prepare` and `npm run sensor:evaluate` to reproduce the prepared data and baseline evaluation. See [the Phase 2 dataset and sensor notes](docs/phase-2-datasets-and-sensors.md) for source formats, identifiers, evaluation results, and algorithm details. See [the Phase 1 checklist](docs/phase-1-checklist.md) for initial inspection notes.

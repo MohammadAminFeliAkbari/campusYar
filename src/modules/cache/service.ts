@@ -1,6 +1,7 @@
 import "server-only";
 
-const DEFAULT_TTL_MS = Number(process.env.CACHE_TTL_MS ?? 10_000);
+const configuredTTL = Number(process.env.CACHE_TTL_MS ?? 10_000);
+const DEFAULT_TTL_MS = Number.isFinite(configuredTTL) && configuredTTL >= 0 ? configuredTTL : 10_000;
 const entries = new Map<string, { expiresAt: number; value: unknown }>();
 
 export function readCache<T>(key: string): T | undefined {

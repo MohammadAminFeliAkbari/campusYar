@@ -1,0 +1,62 @@
+{
+  "dataset": "UCI HAPT #341",
+  "recording": "acc_exp01_user01.txt",
+  "labelsSource": "RawData/labels.txt",
+  "actualLabelMapping": {
+    "WALKING": [
+      1,
+      2,
+      3
+    ],
+    "STATIONARY": [
+      4,
+      5,
+      6
+    ],
+    "UNCERTAIN": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ]
+  },
+  "evaluatedWindows": 242,
+  "accuracy": 0.8636363636363636,
+  "confusionMatrix": {
+    "STATIONARY": {
+      "STATIONARY": 73,
+      "WALKING": 12,
+      "UNCERTAIN": 4
+    },
+    "WALKING": {
+      "STATIONARY": 0,
+      "WALKING": 134,
+      "UNCERTAIN": 0
+    },
+    "UNCERTAIN": {
+      "STATIONARY": 0,
+      "WALKING": 17,
+      "UNCERTAIN": 2
+    }
+  },
+  "thresholds": {
+    "stationaryVarianceMax": 0.00035,
+    "walkingVarianceMin": 0.0008,
+    "walkingChangeMin": 0.008,
+    "windowSize": 128,
+    "stepSize": 64
+  },
+  "window": {
+    "samples": 128,
+    "overlap": "50%",
+    "samplingHz": 50
+  },
+  "limitations": [
+    "Only one recording is evaluated; this is a deterministic threshold baseline, not a general activity model.",
+    "The norm retains gravity and orientation effects; only magnitude changes and variance reduce their influence.",
+    "Postural transitions share the UNCERTAIN output and are not separated by transition type.",
+    "Overlapping windows are correlated and should not be interpreted as independent test observations."
+  ]
+}

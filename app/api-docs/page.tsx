@@ -16,7 +16,7 @@ export default function ApiDocsPage() {
           <Link className="text-sm font-medium text-blue-700 hover:text-blue-900" href="/">
             Back to CampusYar
           </Link>
-          <a className="text-sm font-medium text-blue-700 hover:text-blue-900" href="/api/openapi">
+          <a className="text-sm font-medium text-blue-700 hover:text-blue-900" href="/api/openapi.json">
             OpenAPI JSON
           </a>
         </div>

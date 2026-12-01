@@ -15,9 +15,10 @@ export const createMaintenanceRequestSchema = z.object({
 });
 
 export const requestListQuerySchema = z.object({
-  status: z.enum(["OPEN", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "CLOSED", "CANCELLED"]).optional(),
+  status: z.enum(["OPEN", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "CANCELED"]).optional(),
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
   building: z.string().trim().max(120).optional(),
+  search: z.string().trim().max(160).optional(),
   technicianId: z.string().min(1).optional(),
   reporterId: z.string().min(1).optional(),
   createdFrom: z.iso.datetime().optional(),
@@ -31,13 +32,26 @@ export const requestListQuerySchema = z.object({
   path: ["createdFrom"],
 });
 
+const versionFields = {
+  baseVersion: z.number().int().positive().optional(),
+  base_version: z.number().int().positive().optional(),
+};
+
+function exactlyOneVersion<T extends { baseVersion?: number; base_version?: number }>(value: T) {
+  return (value.baseVersion === undefined) !== (value.base_version === undefined);
+}
+function normalizeVersion<T extends { baseVersion?: number; base_version?: number }>(value: T) {
+  const { baseVersion, base_version, ...rest } = value;
+  return { ...rest, baseVersion: baseVersion ?? base_version! };
+}
+
 export const updateRequestStatusSchema = z.object({
-  status: z.enum(["IN_PROGRESS", "RESOLVED", "CLOSED", "CANCELLED"]),
-  base_version: z.number().int().positive(),
-});
+  status: z.enum(["IN_PROGRESS", "RESOLVED", "CANCELED"]),
+  ...versionFields,
+}).strict().refine(exactlyOneVersion, "Provide exactly one of baseVersion or base_version").transform(normalizeVersion);
 
 export const updateRequestSchema = z.object({
-  base_version: z.number().int().positive(),
+  ...versionFields,
   title: z.string().trim().min(3).max(160).optional(),
   description: z.string().trim().min(10).max(5000).optional(),
   building: z.string().trim().min(1).max(120).optional(),
@@ -46,10 +60,10 @@ export const updateRequestSchema = z.object({
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   requiredSkillIds: z.array(z.string().min(1)).max(20).optional(),
-}).strict().refine((input) => Object.keys(input).some((key) => key !== "base_version"), {
+}).strict().refine(exactlyOneVersion, "Provide exactly one of baseVersion or base_version").refine((input) => Object.keys(input).some((key) => key !== "base_version" && key !== "baseVersion"), {
   message: "At least one request field must be updated",
 }).refine((input) => (input.latitude === undefined) === (input.longitude === undefined), {
   message: "Latitude and longitude must be updated together",
-});
+}).transform(normalizeVersion);
 
 export type CreateMaintenanceRequestInput = z.infer<typeof createMaintenanceRequestSchema>;

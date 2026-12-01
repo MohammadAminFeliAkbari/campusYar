@@ -25,8 +25,13 @@ export async function parseJson(request: Request): Promise<unknown> {
 export async function jsonRoute<T>(operation: () => Promise<T>, successStatus = 200) {
   try {
     const result = await operation();
-    return Response.json(result, { status: successStatus });
+    if (result instanceof Response) return result;
+    const cacheState = result && typeof result === "object" && "cache" in result ? String((result as { cache: unknown }).cache) : undefined;
+    return Response.json(result, { status: successStatus, headers: cacheState ? { "X-Cache": cacheState } : undefined });
   } catch (error) {
+    // Request-time Route Handler APIs intentionally interrupt prerendering in Next 16.
+    // Let Next handle that signal instead of converting it into a JSON 500.
+    if (error && typeof error === "object" && "digest" in error && (error as { digest?: unknown }).digest === "NEXT_PRERENDER_INTERRUPTED") throw error;
     if (error instanceof ApiError) {
       return Response.json(
         { error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } },

@@ -18,6 +18,9 @@ export const openApiDocument = {
     { name: "Statistics" },
   ],
   paths: {
+    "/api/skills": {
+      get: { tags: ["Requests"], summary: "List maintenance skills", description: "Returns the canonical skill catalog available when creating requests and managing technician qualifications.", operationId: "listSkills", security: [{ bearerAuth: [] }], responses: { "200": { description: "Skill catalog", content: { "application/json": { schema: { type: "array", items: { type: "object", required: ["id", "name"], properties: { id: { type: "string" }, name: { type: "string", enum: ["ELECTRICAL", "NETWORK", "HVAC", "PLUMBING", "LAB_EQUIPMENT", "GENERAL_MAINTENANCE"] } } } } } } }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" } } },
+    },
     "/api/openapi": {
       get: {
         tags: ["OpenAPI"],
@@ -30,6 +33,9 @@ export const openApiDocument = {
           },
         },
       },
+    },
+    "/api/openapi.json": {
+      get: { tags: ["OpenAPI"], summary: "Get the OpenAPI 3.1 document", operationId: "getOpenApiJson", responses: { "200": { description: "OpenAPI document", content: { "application/json": { schema: { type: "object", additionalProperties: true } } } } } },
     },
     "/api/health": {
       get: {
@@ -76,6 +82,9 @@ export const openApiDocument = {
         },
       },
     },
+    "/api/auth/logout": {
+      post: { tags: ["Authentication"], summary: "Clear the browser session cookie", operationId: "logout", responses: { "200": { description: "Session cookie cleared" } } },
+    },
     "/api/auth/me": {
       get: {
         tags: ["Authentication"], summary: "Get the authenticated user's profile", operationId: "getCurrentUser", security: [{ bearerAuth: [] }],
@@ -99,6 +108,7 @@ export const openApiDocument = {
           { name: "status", in: "query", schema: { $ref: "#/components/schemas/RequestStatus" } },
           { name: "priority", in: "query", schema: { $ref: "#/components/schemas/RequestPriority" } },
           { name: "building", in: "query", schema: { type: "string", maxLength: 120 } },
+          { name: "search", in: "query", description: "Search title, description, building, or room across all matching pages", schema: { type: "string", maxLength: 160 } },
           { name: "technicianId", in: "query", description: "Supervisor only", schema: { type: "string" } },
           { name: "reporterId", in: "query", description: "Supervisor only", schema: { type: "string" } },
           { name: "createdFrom", in: "query", schema: { type: "string", format: "date-time" } },
@@ -120,6 +130,7 @@ export const openApiDocument = {
         description: "Available to reporters and supervisors. The reporter ID is taken from the authenticated user; clients cannot select an owner.",
         operationId: "createRequest",
         security: [{ bearerAuth: [] }],
+        parameters: [{ name: "Idempotency-Key", in: "header", required: false, description: "Recommended for retry-safe queued creation.", schema: { type: "string", maxLength: 200 } }, { name: "X-Request-ID", in: "header", required: false, schema: { type: "string", maxLength: 200 } }],
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/CreateRequestInput" }, example: { title: "Broken classroom light", description: "The ceiling light is flickering and needs inspection.", building: "Science Hall", room: "204", priority: "MEDIUM", latitude: 35.7, longitude: 51.4, requiredSkillIds: [] } } } },
         responses: {
           "201": { description: "Created request", content: { "application/json": { schema: { $ref: "#/components/schemas/MaintenanceRequest" }, example: { id: "req_123", title: "Broken classroom light", description: "The ceiling light is flickering and needs inspection.", building: "Science Hall", room: "204", status: "OPEN", priority: "MEDIUM", version: 1, reporterId: "usr_123", assignedByUserId: null, technicianId: null, latitude: "35.7", longitude: "51.4", createdAt: "2026-11-24T06:00:00.000Z", updatedAt: "2026-11-24T06:00:00.000Z", resolvedAt: null, reporter: { id: "usr_123", name: "Campus Reporter" }, technician: null, requiredSkills: [] } } } },
@@ -132,7 +143,7 @@ export const openApiDocument = {
     },
     "/api/requests/{id}": {
       get: { tags: ["Requests"], summary: "Get request details", operationId: "getRequest", security: [{ bearerAuth: [] }], parameters: [{ $ref: "#/components/parameters/RequestId" }], responses: { "200": { description: "Request with relations and repair reports", content: { "application/json": { schema: { $ref: "#/components/schemas/MaintenanceRequest" } } } }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" } } },
-      patch: { tags: ["Requests"], summary: "Edit an open request using optimistic concurrency", operationId: "editRequest", security: [{ bearerAuth: [] }], parameters: [{ $ref: "#/components/parameters/RequestId" }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/UpdateRequestInput" }, example: { base_version: 1, priority: "HIGH" } } } }, responses: { "200": { description: "Updated request" }, "400": { $ref: "#/components/responses/ValidationError" }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" }, "409": { $ref: "#/components/responses/Conflict" } } },
+      patch: { tags: ["Requests"], summary: "Edit an open request using optimistic concurrency", operationId: "editRequest", security: [{ bearerAuth: [] }], parameters: [{ $ref: "#/components/parameters/RequestId" }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/UpdateRequestInput" }, example: { baseVersion: 1, priority: "HIGH" } } } }, responses: { "200": { description: "Updated request" }, "400": { $ref: "#/components/responses/ValidationError" }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" }, "409": { $ref: "#/components/responses/Conflict" } } },
     },
     "/api/requests/{id}/assign": {
       post: {
@@ -141,7 +152,7 @@ export const openApiDocument = {
         description: "Supervisor only. Open requests can be assigned and assigned requests can be reassigned. Requires a request location and a technician with all required skills, fewer than three other active jobs, and a recent accurate location. URGENT requests use configurable stricter location thresholds.",
         operationId: "assignRequest",
         security: [{ bearerAuth: [] }],
-        parameters: [{ $ref: "#/components/parameters/RequestId" }],
+        parameters: [{ $ref: "#/components/parameters/RequestId" }, { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 200 } }, { name: "X-Request-ID", in: "header", required: false, schema: { type: "string", maxLength: 200 } }],
         responses: {
           "200": {
             description: "Assigned request and selection rationale",
@@ -174,11 +185,11 @@ export const openApiDocument = {
       patch: {
         tags: ["Requests"],
         summary: "Update request status with optimistic concurrency",
-        description: "Reporters may cancel their own open requests; assigned technicians may start or resolve their assigned requests; supervisors may perform permitted lifecycle transitions. Provide the request version previously read as base_version. A stale version returns 409 and includes the latest request in error.details.latest.",
+        description: "Reporters may cancel their own open requests; assigned technicians may start or resolve their assigned requests; supervisors may perform permitted lifecycle transitions. Provide the request version previously read as baseVersion. A stale version returns 409 with latest, latestVersion, baseVersion, and conflict metadata.",
         operationId: "updateRequestStatus",
         security: [{ bearerAuth: [] }],
-        parameters: [{ $ref: "#/components/parameters/RequestId" }],
-        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/UpdateStatusInput" }, example: { status: "IN_PROGRESS", base_version: 2 } } } },
+        parameters: [{ $ref: "#/components/parameters/RequestId" }, { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 200 } }, { name: "X-Request-ID", in: "header", required: false, schema: { type: "string", maxLength: 200 } }],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/UpdateStatusInput" }, example: { status: "IN_PROGRESS", baseVersion: 2 } } } },
         responses: {
           "200": { description: "Updated request", content: { "application/json": { schema: { $ref: "#/components/schemas/MaintenanceRequest" }, example: { id: "req_123", title: "Broken classroom light", description: "The ceiling light is flickering and needs inspection.", building: "Science Hall", room: "204", status: "IN_PROGRESS", priority: "MEDIUM", version: 3, reporterId: "usr_123", assignedByUserId: "usr_456", technicianId: "tech_123", latitude: "35.7", longitude: "51.4", createdAt: "2026-11-24T06:00:00.000Z", updatedAt: "2026-11-24T06:15:00.000Z", resolvedAt: null, reporter: { id: "usr_123", name: "Campus Reporter" }, technician: null, requiredSkills: [] } } } },
           "401": { $ref: "#/components/responses/Unauthorized" },
@@ -197,7 +208,7 @@ export const openApiDocument = {
         description: "Technician only. The authenticated technician must be assigned to the request; author identity is taken from the token.",
         operationId: "createRepairReport",
         security: [{ bearerAuth: [] }],
-        parameters: [{ $ref: "#/components/parameters/RequestId" }, { name: "Idempotency-Key", in: "header", required: true, schema: { type: "string", maxLength: 200 } }],
+        parameters: [{ $ref: "#/components/parameters/RequestId" }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/RequestIdHeader" }],
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/CreateRepairReportInput" }, example: { summary: "Replaced the faulty light ballast and confirmed the fixture works.", partsUsed: ["LED ballast"], laborMinutes: 35 } } } },
         responses: {
           "201": { description: "Repair report created", content: { "application/json": { schema: { $ref: "#/components/schemas/RepairReport" }, example: { id: "rep_123", maintenanceRequestId: "req_123", authorId: "usr_789", summary: "Replaced the faulty light ballast and confirmed the fixture works.", partsUsed: ["LED ballast"], laborMinutes: 35, createdAt: "2026-11-24T06:30:00.000Z", updatedAt: "2026-11-24T06:30:00.000Z" } } } },
@@ -216,6 +227,7 @@ export const openApiDocument = {
     "/api/technicians/{id}/availability": { patch: { tags: ["Technicians"], summary: "Set technician availability", operationId: "setTechnicianAvailability", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["isAvailable"], properties: { isAvailable: { type: "boolean" } } } } } }, responses: { "200": { description: "Availability updated" }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" } } } },
     "/api/technicians/{id}/skills": { put: { tags: ["Technicians"], summary: "Replace technician skills", operationId: "replaceTechnicianSkills", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["skillIds"], properties: { skillIds: { type: "array", uniqueItems: true, items: { type: "string" } } } } } } }, responses: { "200": { description: "Updated skills" }, "400": { $ref: "#/components/responses/ValidationError" }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" } } } },
     "/api/technicians/{id}/assignments": { get: { tags: ["Technicians"], summary: "List a technician's assignments", operationId: "listTechnicianAssignments", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Assigned maintenance requests" }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" } } } },
+    "/api/technicians/{id}/telemetry": { get: { tags: ["Technicians"], summary: "List a technician's telemetry", operationId: "listTechnicianTelemetry", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Telemetry history for supervisor or owner" }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" } } } },
     "/api/statistics/overview": { get: { tags: ["Statistics"], summary: "Get campus maintenance statistics", operationId: "getStatisticsOverview", security: [{ bearerAuth: [] }], responses: { "200": { description: "Cached campus metrics", content: { "application/json": { schema: { $ref: "#/components/schemas/StatisticsOverview" } } } }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" } } } },
     "/api/telemetry": {
       post: {
@@ -224,6 +236,7 @@ export const openApiDocument = {
         description: "Technician only. Sensor anomalies and suspicious GPS jumps are stored in telemetry history; rejected locations do not replace the latest valid location. Activity states include STATIONARY, WALKING, UNCERTAIN, IDLE, and MISSING_DATA.",
         operationId: "ingestTelemetry",
         security: [{ bearerAuth: [] }],
+        parameters: [{ name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 200 } }, { name: "X-Request-ID", in: "header", required: false, schema: { type: "string", maxLength: 200 } }],
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/TelemetryInput" }, example: { latitude: 35.7, longitude: 51.4, accuracyM: 12, activityState: "AVAILABLE", batteryLevel: 86, temperatureC: 24, occurredAt: "2026-11-24T06:00:00.000Z" } } } },
         responses: {
           "201": { description: "Telemetry recorded", content: { "application/json": { schema: { $ref: "#/components/schemas/TelemetryResult" }, example: { telemetry: { id: "tel_123", receivedAt: "2026-11-24T06:00:01.000Z" }, locationAccepted: true, validationErrors: [] } } } },
@@ -234,6 +247,12 @@ export const openApiDocument = {
         },
       },
     },
+    "/api/telemetry/me": {
+      get: { tags: ["Telemetry"], summary: "Get the authenticated technician's telemetry history", operationId: "getMyTelemetry", security: [{ bearerAuth: [] }], responses: { "200": { description: "Recent telemetry records" }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" } } },
+    },
+      "/api/telemetry/batch": {
+      post: { tags: ["Telemetry"], summary: "Submit a telemetry batch", description: "Technician only. Stores up to 100 events and does not update live location from rejected or historical points.", operationId: "ingestTelemetryBatch", security: [{ bearerAuth: [] }], parameters: [{ name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 180 } }, { name: "X-Request-ID", in: "header", required: false, schema: { type: "string", maxLength: 200 } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/TelemetryBatchInput" } } } }, responses: { "201": { description: "Batch recorded" }, "400": { $ref: "#/components/responses/BadRequest" }, "401": { $ref: "#/components/responses/Unauthorized" }, "403": { $ref: "#/components/responses/Forbidden" } } },
+    },
   },
   components: {
     securitySchemes: {
@@ -241,6 +260,8 @@ export const openApiDocument = {
     },
     parameters: {
       RequestId: { name: "id", in: "path", required: true, schema: { type: "string", minLength: 1 } },
+      IdempotencyKey: { name: "Idempotency-Key", in: "header", required: true, description: "Stable unique key for safe retries; retain the same value after an uncertain response.", schema: { type: "string", minLength: 1, maxLength: 200 } },
+      RequestIdHeader: { name: "X-Request-ID", in: "header", required: true, description: "Stable request correlation ID; retain it when retrying the same queued operation.", schema: { type: "string", minLength: 1, maxLength: 200 } },
     },
     responses: {
       BadRequest: { description: "Malformed JSON or failed request validation", content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } } },
@@ -273,7 +294,7 @@ export const openApiDocument = {
         },
       },
       UserRole: { type: "string", enum: ["REPORTER", "TECHNICIAN", "SUPERVISOR"] },
-      RequestStatus: { type: "string", enum: ["OPEN", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "CLOSED", "CANCELLED"] },
+      RequestStatus: { type: "string", enum: ["OPEN", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "CANCELED"] },
       RequestPriority: { type: "string", enum: ["LOW", "MEDIUM", "HIGH", "URGENT"] },
       RegisterInput: {
         type: "object", additionalProperties: false, required: ["email", "name", "password"],
@@ -353,22 +374,23 @@ export const openApiDocument = {
         type: "object",
         properties: {
           totalRequests: { type: "integer" }, requestsByStatus: { type: "object", additionalProperties: { type: "integer" } },
-          requestsByPriority: { type: "object", additionalProperties: { type: "integer" } }, activeTechnicians: { type: "integer" },
-          availableTechnicians: { type: "integer" }, fullCapacityTechnicians: { type: "integer" },
+          requestsByPriority: { type: "object", additionalProperties: { type: "integer" } }, requestsByBuilding: { type: "object", additionalProperties: { type: "integer" } },
+          totalOpenRequests: { type: "integer" }, totalAssignedRequests: { type: "integer" }, totalInProgressRequests: { type: "integer" }, totalResolvedRequests: { type: "integer" }, totalCanceledRequests: { type: "integer" },
+          activeTechnicians: { type: "integer" }, availableTechnicians: { type: "integer" }, fullCapacityTechnicians: { type: "integer" }, techniciansAtCapacity: { type: "integer" },
           averageResolutionTimeMs: { type: ["number", "null"] }, cache: { type: "string", enum: ["HIT", "MISS"] },
         },
       },
       UpdateStatusInput: {
-        type: "object", required: ["status", "base_version"],
+        type: "object", required: ["status", "baseVersion"],
         properties: {
-          status: { type: "string", enum: ["IN_PROGRESS", "RESOLVED", "CLOSED", "CANCELLED"] },
-          base_version: { type: "integer", minimum: 1 },
+          status: { type: "string", enum: ["IN_PROGRESS", "RESOLVED", "CANCELED"] },
+          baseVersion: { type: "integer", minimum: 1 },
         },
       },
       UpdateRequestInput: {
-        type: "object", additionalProperties: false, required: ["base_version"],
+        type: "object", additionalProperties: false, required: ["baseVersion"],
         properties: {
-          base_version: { type: "integer", minimum: 1 },
+          baseVersion: { type: "integer", minimum: 1 },
           title: { type: "string", minLength: 3, maxLength: 160 },
           description: { type: "string", minLength: 10, maxLength: 5000 },
           building: { type: "string", minLength: 1, maxLength: 120 },
@@ -380,15 +402,19 @@ export const openApiDocument = {
         },
       },
       TelemetryInput: {
-        type: "object", additionalProperties: false, required: ["latitude", "longitude", "accuracyM", "activityState", "batteryLevel", "temperatureC", "occurredAt"],
+        type: "object", additionalProperties: false, required: ["latitude", "longitude", "accuracyM", "activityState", "occurredAt"],
         properties: {
           latitude: { type: "number", description: "Out-of-range values are retained as rejected telemetry and never update the accepted location." }, longitude: { type: "number" },
           accuracyM: { type: "number" }, activityState: { type: "string", enum: ["STATIONARY", "WALKING", "UNCERTAIN", "IDLE", "MISSING_DATA", "AVAILABLE", "ON_TASK", "OFFLINE"] },
-          batteryLevel: { type: "number", description: "Values outside 0–100 are stored with a validation warning." },
-          temperatureC: { type: "number", description: "Values outside -40–85 C are stored with a validation warning." },
+          batteryLevel: { type: ["number", "null"], description: "Nullable. Values outside 0–100 are stored with a validation warning." },
+          temperatureC: { type: ["number", "null"], description: "Nullable. Values outside -40–85 C are stored with a validation warning." },
+          source: { type: "string", maxLength: 80 }, eventType: { type: "string", maxLength: 100 },
+          payload: { type: "object", description: "Optional JSON payload, limited to 100 keys and 64 KB." },
+          maintenanceRequestId: { type: "string" },
           occurredAt: { type: "string", format: "date-time" },
         },
       },
+      TelemetryBatchInput: { type: "object", additionalProperties: false, required: ["events"], properties: { events: { type: "array", minItems: 1, maxItems: 100, items: { $ref: "#/components/schemas/TelemetryInput" } } } },
       TelemetryResult: {
         type: "object", required: ["telemetry", "locationAccepted", "validationErrors"],
         properties: {

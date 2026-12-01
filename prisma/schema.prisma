@@ -18,8 +18,7 @@ enum RequestStatus {
   ASSIGNED
   IN_PROGRESS
   RESOLVED
-  CLOSED
-  CANCELLED
+  CANCELED
 }
 
 enum RequestPriority {
@@ -144,12 +143,12 @@ model Telemetry {
   payload            Json
   occurredAt         DateTime
   receivedAt         DateTime           @default(now())
-  latitude           Float
-  longitude          Float
-  accuracyM          Float
-  activityState      String
-  batteryLevel       Float
-  temperatureC       Float
+  latitude           Float?
+  longitude          Float?
+  accuracyM          Float?
+  activityState      String?
+  batteryLevel       Float?
+  temperatureC       Float?
   locationAccepted   Boolean            @default(false)
   validationErrors   Json               @default("[]")
   maintenanceRequestId String?

@@ -96,7 +96,7 @@ describe("CampusYar REST endpoints", () => {
       title: "Broken light", description: "The light in the north hall is out.", building: "Science", latitude: 35.7, longitude: 51.4,
     }));
     expect(response.status).toBe(201);
-    expect(createMaintenanceRequest).toHaveBeenCalledWith(reporter, expect.objectContaining({ title: "Broken light" }));
+    expect(createMaintenanceRequest).toHaveBeenCalledWith(reporter, expect.objectContaining({ title: "Broken light" }), undefined);
     const invalid = await requestsPost(request("/api/requests", { title: "x" }));
     expect(invalid.status).toBe(400);
   });
@@ -132,7 +132,7 @@ describe("CampusYar REST endpoints", () => {
       batteryLevel: 80, temperatureC: 22, occurredAt: new Date().toISOString(),
     }));
     expect(response.status).toBe(201);
-    expect(ingestTechnicianTelemetry).toHaveBeenCalledWith(technician, expect.objectContaining({ activityState: "AVAILABLE" }));
+    expect(ingestTechnicianTelemetry).toHaveBeenCalledWith(technician, expect.objectContaining({ activityState: "AVAILABLE" }), undefined);
   });
 
   it("routes repair reports to the request service", async () => {
@@ -140,6 +140,7 @@ describe("CampusYar REST endpoints", () => {
     vi.mocked(submitRepairReport).mockResolvedValue({ id: "report-1" } as never);
     const reportRequest = request("/api/requests/request-1/reports", { summary: "Replaced the fixture" });
     reportRequest.headers.set("Idempotency-Key", "retry-1");
+    reportRequest.headers.set("X-Request-ID", "request-retry-1");
     const response = await reportPost(reportRequest, {
       params: Promise.resolve({ id: "request-1" }),
     });

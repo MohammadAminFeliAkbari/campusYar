@@ -1,6 +1,5 @@
 import "server-only";
 
-import { Prisma } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/server/api";
 import type { AuthenticatedUser } from "@/modules/auth/authorization";
 import { requireRole } from "@/modules/auth/authorization";
@@ -9,12 +8,20 @@ import type { CreateMaintenanceRequestInput } from "./schemas";
 import type { z } from "zod";
 import { requestListQuerySchema, updateRequestStatusSchema } from "./schemas";
 import { updateRequestSchema } from "./schemas";
+import { runIdempotent } from "@/modules/idempotency/service";
+import { Prisma } from "@/generated/prisma/client";
 import { readCache, writeCache, invalidateCache } from "@/modules/cache/service";
 
-export async function createMaintenanceRequest(user: AuthenticatedUser, input: CreateMaintenanceRequestInput) {
+export async function createMaintenanceRequest(user: AuthenticatedUser, input: CreateMaintenanceRequestInput, idempotencyKey?: string) {
   requireRole(user, ["REPORTER", "SUPERVISOR"]);
   try {
-    const created = await requests.createRequest({ ...input, reporterId: user.id });
+    const data = { ...input, reporterId: user.id };
+    const created = idempotencyKey
+      ? (await runIdempotent({
+        key: idempotencyKey, scope: "request-create:" + user.id, payload: data, successStatus: 201,
+        execute: (tx) => requests.createRequestInTransaction(tx, data),
+      })).value
+      : await requests.createRequest(data);
     invalidateCache("request-list:");
     invalidateCache("statistics:");
     return created;
@@ -34,6 +41,7 @@ export async function listMaintenanceRequests(
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.priority ? { priority: filters.priority } : {}),
     ...(filters.building ? { building: { equals: filters.building, mode: "insensitive" } } : {}),
+    ...(filters.search ? { OR: ["title", "description", "building", "room"].map((field) => ({ [field]: { contains: filters.search, mode: "insensitive" as const } })) } : {}),
     ...(filters.createdFrom || filters.createdTo ? { createdAt: { ...(filters.createdFrom ? { gte: new Date(filters.createdFrom) } : {}), ...(filters.createdTo ? { lte: new Date(filters.createdTo) } : {}) } } : {}),
   };
 
@@ -71,16 +79,17 @@ export async function editMaintenanceRequest(user: AuthenticatedUser, id: string
   if (!existing) throw new ApiError(404, "REQUEST_NOT_FOUND", "Maintenance request was not found");
   if (user.role === "REPORTER" && existing.reporterId !== user.id) throw new ApiError(403, "FORBIDDEN", "You do not own this request");
   if (!["REPORTER", "SUPERVISOR"].includes(user.role)) throw new ApiError(403, "FORBIDDEN", "Your role cannot edit this request");
-  if (existing.version !== input.base_version) throw new ApiError(409, "VERSION_CONFLICT", "The request changed since it was loaded", { latest: existing });
+  if (existing.version !== input.baseVersion) throw versionConflict(existing, input.baseVersion);
   if (existing.status !== "OPEN") {
     throw new ApiError(409, "REQUEST_NOT_EDITABLE", "Only open requests can be edited");
   }
-  const { base_version, ...data } = input;
+  const { baseVersion, ...data } = input;
   try {
-    const result = await requests.updateRequestWithVersion({ id, baseVersion: base_version, data });
+    const result = await requests.updateRequestWithVersion({ id, baseVersion, data });
     if (!result.changed) {
       if (!result.latest) throw new ApiError(404, "REQUEST_NOT_FOUND", "Maintenance request was not found");
-      throw new ApiError(409, "VERSION_CONFLICT", "The request changed since it was loaded", { latest: result.latest });
+      if (result.latest.version !== baseVersion) throw versionConflict(result.latest, baseVersion);
+      throw new ApiError(409, "REQUEST_NOT_EDITABLE", "The request can no longer be edited", { latest: result.latest, latestVersion: result.latest.version, baseVersion, conflict: { kind: "STATE_CHANGED" } });
     }
     invalidateCache("request-list:");
     invalidateCache("statistics:");
@@ -92,26 +101,32 @@ export async function editMaintenanceRequest(user: AuthenticatedUser, id: string
 }
 
 export function canTransitionStatus(role: AuthenticatedUser["role"], current: string, next: string) {
-  if (role === "REPORTER") return current === "OPEN" && next === "CANCELLED";
+  if (role === "REPORTER") return current === "OPEN" && next === "CANCELED";
   if (role === "TECHNICIAN") return (current === "ASSIGNED" && next === "IN_PROGRESS") || (current === "IN_PROGRESS" && next === "RESOLVED");
   if (role === "SUPERVISOR") {
     const allowed: Record<string, string[]> = {
-      OPEN: ["CANCELLED"],
-      ASSIGNED: ["CANCELLED"],
-      IN_PROGRESS: ["CANCELLED"],
-      RESOLVED: ["CLOSED"],
-      CLOSED: [],
-      CANCELLED: [],
+      OPEN: ["CANCELED"],
+      ASSIGNED: ["CANCELED"],
+      IN_PROGRESS: ["CANCELED"],
+      RESOLVED: [],
+      CANCELED: [],
     };
     return allowed[current]?.includes(next) ?? false;
   }
   return false;
 }
 
+function versionConflict(latest: { version: number }, baseVersion: number) {
+  return new ApiError(409, "VERSION_CONFLICT", "The request changed since it was loaded", {
+    latest, latestVersion: latest.version, baseVersion, conflict: { kind: "VERSION_MISMATCH" },
+  });
+}
+
 export async function updateMaintenanceRequestStatus(
   user: AuthenticatedUser,
   id: string,
   input: z.infer<typeof updateRequestStatusSchema>,
+  idempotencyKey?: string,
 ) {
   const existing = await requests.findRequestForStatus(id);
   if (!existing) throw new ApiError(404, "REQUEST_NOT_FOUND", "Maintenance request was not found");
@@ -128,25 +143,39 @@ export async function updateMaintenanceRequestStatus(
     throw new ApiError(403, "FORBIDDEN", "Your role cannot update request status");
   }
 
-  if (existing.version !== input.base_version) {
-    throw new ApiError(409, "VERSION_CONFLICT", "The request changed since it was loaded", { latest: existing });
-  }
-
-  if (!canTransitionStatus(user.role, existing.status, input.status)) {
-    throw new ApiError(409, "INVALID_TRANSITION", `Cannot change ${existing.status} to ${input.status}`, { latest: existing });
-  }
-
-  const result = await requests.updateStatusWithVersion({
-    id,
-    baseVersion: input.base_version,
-    status: input.status,
-  });
-  if (result.conflict) {
-    if (!result.latest) throw new ApiError(404, "REQUEST_NOT_FOUND", "Maintenance request was not found");
-    throw new ApiError(409, "VERSION_CONFLICT", "The request changed since it was loaded", { latest: result.latest });
+  const execute = async (tx: Prisma.TransactionClient) => {
+    if (existing.version !== input.baseVersion) throw versionConflict(existing, input.baseVersion);
+    if (!canTransitionStatus(user.role, existing.status, input.status)) {
+      throw new ApiError(409, "INVALID_TRANSITION", `Cannot change ${existing.status} to ${input.status}`, { latest: existing });
+    }
+    const changed = await requests.updateStatusWithVersionInTransaction(tx, { id, baseVersion: input.baseVersion, status: input.status });
+    if (changed.conflict) {
+      if (!changed.latest) throw new ApiError(404, "REQUEST_NOT_FOUND", "Maintenance request was not found");
+      if (changed.latest.version !== input.baseVersion) throw versionConflict(changed.latest, input.baseVersion);
+      throw new ApiError(409, "INVALID_TRANSITION", "The request state no longer permits this transition", { latest: changed.latest, latestVersion: changed.latest.version, baseVersion: input.baseVersion, conflict: { kind: "STATE_CHANGED" } });
+    }
+    return changed.latest;
+  };
+  let latest;
+  if (idempotencyKey) {
+    latest = (await runIdempotent({
+      key: idempotencyKey, scope: "request-status:" + user.id + ":" + id, payload: { requestId: id, input }, execute,
+    })).value
+  } else {
+    if (existing.version !== input.baseVersion) throw versionConflict(existing, input.baseVersion);
+    if (!canTransitionStatus(user.role, existing.status, input.status)) {
+      throw new ApiError(409, "INVALID_TRANSITION", `Cannot change ${existing.status} to ${input.status}`, { latest: existing });
+    }
+    const result = await requests.updateStatusWithVersion({ id, baseVersion: input.baseVersion, status: input.status });
+    if (result.conflict) {
+      if (!result.latest) throw new ApiError(404, "REQUEST_NOT_FOUND", "Maintenance request was not found");
+      if (result.latest.version !== input.baseVersion) throw versionConflict(result.latest, input.baseVersion);
+      throw new ApiError(409, "INVALID_TRANSITION", "The request state no longer permits this transition", { latest: result.latest, latestVersion: result.latest.version, baseVersion: input.baseVersion, conflict: { kind: "STATE_CHANGED" } });
+    }
+    latest = result.latest;
   }
   invalidateCache("request-list:");
   invalidateCache("statistics:");
-  return result.latest;
+  return latest;
 }
 

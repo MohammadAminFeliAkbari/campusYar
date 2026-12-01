@@ -30,7 +30,9 @@ export async function getTechnician(user: AuthenticatedUser, id: string) {
 }
 
 export async function updateAvailability(user: AuthenticatedUser, id: string, input: z.infer<typeof availabilitySchema>) {
-  requireRole(user, ["SUPERVISOR"]);
+  if (user.role !== "SUPERVISOR" && (user.role !== "TECHNICIAN" || user.technicianId !== id)) {
+    throw new ApiError(403, "FORBIDDEN", "You can only change your own availability");
+  }
   const updated = await prisma.technician.updateMany({ where: { id }, data: { isAvailable: input.isAvailable } });
   if (!updated.count) throw new ApiError(404, "TECHNICIAN_NOT_FOUND", "Technician was not found");
   invalidateCache("statistics:");

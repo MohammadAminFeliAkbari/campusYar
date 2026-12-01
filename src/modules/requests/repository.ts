@@ -36,6 +36,27 @@ export function createRequest(input: {
   });
 }
 
+export function createRequestInTransaction(tx: Prisma.TransactionClient, input: {
+  reporterId: string;
+  title: string;
+  description: string;
+  building: string;
+  room?: string;
+  priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+  latitude?: number;
+  longitude?: number;
+  requiredSkillIds: string[];
+}) {
+  return tx.maintenanceRequest.create({
+    data: {
+      reporterId: input.reporterId, title: input.title, description: input.description, building: input.building,
+      room: input.room, priority: input.priority, latitude: input.latitude, longitude: input.longitude,
+      requiredSkills: { create: input.requiredSkillIds.map((skillId) => ({ skillId })) },
+    },
+    include: requestInclude,
+  });
+}
+
 export async function listRequests(input: {
   where: Prisma.MaintenanceRequestWhereInput;
   page: number;
@@ -103,26 +124,28 @@ export async function updateRequestWithVersion(input: {
 export async function updateStatusWithVersion(input: {
   id: string;
   baseVersion: number;
-  status: "IN_PROGRESS" | "RESOLVED" | "CLOSED" | "CANCELLED";
+  status: "IN_PROGRESS" | "RESOLVED" | "CANCELED";
 }) {
   return prisma.$transaction(async (tx) => {
-    const changed = await tx.maintenanceRequest.updateMany({
-      where: { id: input.id, version: input.baseVersion },
-      data: {
-        status: input.status,
-        version: { increment: 1 },
-        ...(input.status === "RESOLVED" ? { resolvedAt: new Date() } : {}),
-        ...(input.status !== "RESOLVED" && input.status !== "CLOSED" ? { resolvedAt: null } : {}),
-      },
-    });
-
-    if (changed.count === 0) {
-      const latest = await tx.maintenanceRequest.findUnique({ where: { id: input.id }, include: requestInclude });
-      return { conflict: true as const, latest };
-    }
-
-    const latest = await tx.maintenanceRequest.findUniqueOrThrow({ where: { id: input.id }, include: requestInclude });
-    return { conflict: false as const, latest };
+    return updateStatusWithVersionInTransaction(tx, input);
   });
+}
+
+export async function updateStatusWithVersionInTransaction(tx: Prisma.TransactionClient, input: {
+  id: string;
+  baseVersion: number;
+  status: "IN_PROGRESS" | "RESOLVED" | "CANCELED";
+}) {
+  const changed = await tx.maintenanceRequest.updateMany({
+    where: { id: input.id, version: input.baseVersion },
+    data: {
+      status: input.status,
+      version: { increment: 1 },
+      ...(input.status === "RESOLVED" ? { resolvedAt: new Date() } : {}),
+      ...(input.status !== "RESOLVED" ? { resolvedAt: null } : {}),
+    },
+  });
+  if (!changed.count) return { conflict: true as const, latest: await tx.maintenanceRequest.findUnique({ where: { id: input.id }, include: requestInclude }) };
+  return { conflict: false as const, latest: await tx.maintenanceRequest.findUniqueOrThrow({ where: { id: input.id }, include: requestInclude }) };
 }
 

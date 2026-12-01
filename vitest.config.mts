@@ -8,5 +8,5 @@ export default defineConfig({
       "@": path.resolve(import.meta.dirname, "src"),
     },
   },
-  test: { environment: "node", include: ["src/**/*.test.ts"], setupFiles: ["src/test/setup.ts"] },
+  test: { environment: "node", include: ["src/**/*.test.ts", "apps/technician-client/**/*.test.ts"], setupFiles: ["src/test/setup.ts"] },
 });

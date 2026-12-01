@@ -1,42 +1,73 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
+# Dependencies (root and workspace apps)
+/node_modules/
+/apps/*/node_modules/
+node_modules/
+.pnp
 .pnp.*
 .yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+!.yarn/patches/
+!.yarn/plugins/
+!.yarn/releases/
+!.yarn/versions/
 
-# testing
-/coverage
-
-# next.js
+# Next.js outputs (all apps)
 /.next/
-/out/
+/apps/*/.next/
+/apps/*/out/
+.next/
+out/
+next-env.d.ts
+
+# Build and bundler caches
+/build/
+/dist/
+/coverage/
+/.turbo/
+/.cache/
+/.vercel/
+apps/*/build/
+apps/*/dist/
+apps/*/coverage/
+apps/*/.turbo/
+apps/*/.cache/
+apps/*/.vercel/
+
+# Generated Prisma client
 /src/generated/prisma/
 
-# production
-/build
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+!.env.*.example
 
-# misc
-.DS_Store
-*.pem
+# Local database files
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
 
-# debug
+# Logs and temporary files
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.pnpm-debug.log*
+pnpm-debug.log*
+*.log
+*.tmp
+*.temp
 
-# env files (can opt-in for committing if needed)
-.env*
+# Test artifacts
+test-results/
+playwright-report/
 
-# vercel
-.vercel
-
-# typescript
+# TypeScript incremental output
 *.tsbuildinfo
-next-env.d.ts
+.eslintcache
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+*.pem
+.idea/
+.vscode/*
+!.vscode/extensions.json

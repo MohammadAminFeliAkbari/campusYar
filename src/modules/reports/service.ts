@@ -3,8 +3,8 @@ import "server-only";
 import { ApiError } from "@/lib/server/api";
 import type { AuthenticatedUser } from "@/modules/auth/authorization";
 import { requireRole } from "@/modules/auth/authorization";
-import { createHash } from "node:crypto";
 import { invalidateCache } from "@/modules/cache/service";
+import { hashIdempotentPayload } from "@/modules/idempotency/service";
 import type { RepairReportInput } from "./schemas";
 import * as reports from "./repository";
 
@@ -16,11 +16,11 @@ export async function submitRepairReport(user: AuthenticatedUser, requestId: str
   if (assigned.technician?.userId !== user.id) {
     throw new ApiError(403, "FORBIDDEN", "Only the assigned technician can report on this request");
   }
-  if (assigned.status === "CLOSED" || assigned.status === "CANCELLED") {
-    throw new ApiError(409, "REQUEST_NOT_REPORTABLE", "Closed or cancelled requests cannot receive repair reports");
+  if (assigned.status === "CANCELED") {
+    throw new ApiError(409, "REQUEST_NOT_REPORTABLE", "Canceled requests cannot receive repair reports");
   }
   if (!idempotencyKey || idempotencyKey.length > 200) throw new ApiError(400, "IDEMPOTENCY_KEY_REQUIRED", "A valid Idempotency-Key header is required");
-  const requestHash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  const requestHash = hashIdempotentPayload(input);
   const result = await reports.createIdempotentRepairReport({
     key: idempotencyKey,
     scope: `repair-report:${requestId}:${user.id}`,

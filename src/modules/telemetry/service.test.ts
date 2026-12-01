@@ -44,4 +44,32 @@ describe("telemetry location validation", () => {
     expect(result.locationAccepted).toBe(true);
     expect(result.validationErrors).toContain("battery_level_out_of_range");
   });
+
+  it("stores nullable battery and temperature as missing instead of fabricating values", async () => {
+    const result = await ingestTechnicianTelemetry(technician, {
+      latitude: 35,
+      longitude: 51,
+      accuracyM: 10,
+      activityState: "IDLE",
+      batteryLevel: null,
+      temperatureC: null,
+      occurredAt: new Date().toISOString(),
+    });
+    expect(result.locationAccepted).toBe(true);
+    expect(result.validationErrors).toEqual([]);
+  });
+
+  it("stores historical dataset locations but prevents them replacing live location", async () => {
+    const result = await ingestTechnicianTelemetry(technician, {
+      latitude: 35,
+      longitude: 51,
+      accuracyM: 10,
+      activityState: "IDLE",
+      batteryLevel: null,
+      temperatureC: null,
+      occurredAt: "2014-11-04T18:38:15-03:00",
+    });
+    expect(result.locationAccepted).toBe(false);
+    expect(result.validationErrors).toContain("historical_timestamp_not_current_location");
+  });
 });

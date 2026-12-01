@@ -18,7 +18,8 @@ export type AuthenticatedUser = {
 
 export async function authenticateRequest(request: Request): Promise<AuthenticatedUser> {
   const authorization = request.headers.get("authorization");
-  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
+    ?? request.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith("campusyar_session="))?.slice("campusyar_session=".length);
   if (!token) throw new ApiError(401, "UNAUTHENTICATED", "A bearer token is required");
 
   let subject: string;
