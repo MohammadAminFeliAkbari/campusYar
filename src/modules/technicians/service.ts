@@ -56,6 +56,23 @@ export async function updateSkills(user: AuthenticatedUser, id: string, input: z
   }
 }
 
+export async function addSkills(user: AuthenticatedUser, id: string, input: z.infer<typeof skillsSchema>) {
+  requireRole(user, ["SUPERVISOR"]);
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "Technician" WHERE id = ${id} FOR UPDATE`);
+    const technician = await tx.technician.findUnique({ where: { id }, select: { id: true } });
+    if (!technician) throw new ApiError(404, "TECHNICIAN_NOT_FOUND", "Technician was not found");
+    const existingSkills = input.skillIds.length
+      ? await tx.skill.findMany({ where: { id: { in: input.skillIds } }, select: { id: true } })
+      : [];
+    if (existingSkills.length !== input.skillIds.length) throw new ApiError(422, "UNKNOWN_SKILL", "One or more skill IDs do not exist");
+    if (input.skillIds.length) {
+      await tx.technicianSkill.createMany({ data: input.skillIds.map((skillId) => ({ technicianId: id, skillId })), skipDuplicates: true });
+    }
+    return tx.technician.findUnique({ where: { id }, include: { skills: { include: { skill: true } } } });
+  });
+}
+
 export async function getTechnicianAssignments(user: AuthenticatedUser, id: string) {
   if (user.role !== "SUPERVISOR" && user.technicianId !== id) throw new ApiError(403, "FORBIDDEN", "You cannot view these assignments");
   const technician = await prisma.technician.findUnique({ where: { id }, select: { id: true } });

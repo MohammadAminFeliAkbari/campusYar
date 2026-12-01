@@ -10,6 +10,8 @@ import {
 import { submitRepairReport } from "@/modules/reports/service";
 import { assignNearestEligibleTechnician } from "@/modules/assignment/service";
 import { ingestTechnicianTelemetry } from "@/modules/telemetry/service";
+import { changeUserRoleToTechnician } from "@/modules/users/service";
+import { addSkills } from "@/modules/technicians/service";
 import { POST as registerPost } from "@/../app/api/auth/register/route";
 import { POST as loginPost } from "@/../app/api/auth/login/route";
 import { GET as requestsGet, POST as requestsPost } from "@/../app/api/requests/route";
@@ -17,6 +19,8 @@ import { POST as assignPost } from "@/../app/api/requests/[id]/assign/route";
 import { PATCH as statusPatch } from "@/../app/api/requests/[id]/status/route";
 import { POST as reportPost } from "@/../app/api/requests/[id]/reports/route";
 import { POST as telemetryPost } from "@/../app/api/telemetry/route";
+import { PATCH as userRolePatch } from "@/../app/api/users/[id]/role/route";
+import { POST as addSkillsPost } from "@/../app/api/technicians/[id]/skills/route";
 import type { AuthenticatedUser } from "@/modules/auth/authorization";
 
 vi.mock("@/modules/auth/authorization", () => ({ authenticateRequest: vi.fn() }));
@@ -30,6 +34,8 @@ vi.mock("@/modules/requests/service", () => ({
 vi.mock("@/modules/reports/service", () => ({ submitRepairReport: vi.fn() }));
 vi.mock("@/modules/assignment/service", () => ({ assignNearestEligibleTechnician: vi.fn() }));
 vi.mock("@/modules/telemetry/service", () => ({ ingestTechnicianTelemetry: vi.fn() }));
+vi.mock("@/modules/users/service", () => ({ changeUserRoleToTechnician: vi.fn() }));
+vi.mock("@/modules/technicians/service", () => ({ addSkills: vi.fn(), updateSkills: vi.fn(), skillsSchema: { parse: (value: unknown) => value } }));
 
 const reporter = {
   id: "user-reporter",
@@ -133,6 +139,22 @@ describe("CampusYar REST endpoints", () => {
     }));
     expect(response.status).toBe(201);
     expect(ingestTechnicianTelemetry).toHaveBeenCalledWith(technician, expect.objectContaining({ activityState: "AVAILABLE" }), undefined);
+  });
+
+  it("routes supervisor reporter promotion with the constrained technician role", async () => {
+    vi.mocked(authenticateRequest).mockResolvedValue(supervisor);
+    vi.mocked(changeUserRoleToTechnician).mockResolvedValue({ changed: true, user: { id: "user-reporter", role: "TECHNICIAN" }, technician: { id: "tech-1", isAvailable: true } } as never);
+    const response = await userRolePatch(request("/api/users/user-reporter/role", { role: "TECHNICIAN" }, "PATCH"), { params: Promise.resolve({ id: "user-reporter" }) });
+    expect(response.status).toBe(200);
+    expect(changeUserRoleToTechnician).toHaveBeenCalledWith(supervisor, "user-reporter", { role: "TECHNICIAN" });
+  });
+
+  it("routes additive skill assignment for a supervisor", async () => {
+    vi.mocked(authenticateRequest).mockResolvedValue(supervisor);
+    vi.mocked(addSkills).mockResolvedValue({ id: "tech-1", skills: [{ skillId: "skill-electrical" }] } as never);
+    const response = await addSkillsPost(request("/api/technicians/tech-1/skills", { skillIds: ["skill-electrical"] }, "POST"), { params: Promise.resolve({ id: "tech-1" }) });
+    expect(response.status).toBe(200);
+    expect(addSkills).toHaveBeenCalledWith(supervisor, "tech-1", { skillIds: ["skill-electrical"] });
   });
 
   it("routes repair reports to the request service", async () => {

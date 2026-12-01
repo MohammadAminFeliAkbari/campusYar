@@ -18,7 +18,7 @@ describe("OpenAPI document", () => {
       "/api/technicians": { get: expect.any(Object) },
       "/api/technicians/{id}": { get: expect.any(Object) },
       "/api/technicians/{id}/availability": { patch: expect.any(Object) },
-      "/api/technicians/{id}/skills": { put: expect.any(Object) },
+      "/api/technicians/{id}/skills": { post: expect.any(Object), put: expect.any(Object) },
       "/api/technicians/{id}/assignments": { get: expect.any(Object) },
       "/api/technicians/{id}/telemetry": { get: expect.any(Object) },
       "/api/statistics/overview": { get: expect.any(Object) },
@@ -27,6 +27,7 @@ describe("OpenAPI document", () => {
       "/api/telemetry/me": { get: expect.any(Object) },
       "/api/auth/logout": { post: expect.any(Object) },
       "/api/skills": { get: expect.any(Object) },
+      "/api/users/{id}/role": { patch: expect.any(Object) },
     });
   });
 
@@ -43,6 +44,8 @@ describe("OpenAPI document", () => {
       .toHaveProperty("title");
     expect(openApiDocument.paths["/api/telemetry"].post.requestBody.content["application/json"].example)
       .toHaveProperty("occurredAt");
+    expect(openApiDocument.paths["/api/users/{id}/role"].patch.requestBody.content["application/json"].example.role).toBe("TECHNICIAN");
+    expect(openApiDocument.paths["/api/technicians/{id}/skills"].post.summary).toContain("Add skills");
   });
 
   it("requires bearer JWT authentication on protected endpoints", () => {
@@ -55,6 +58,8 @@ describe("OpenAPI document", () => {
       openApiDocument.paths["/api/requests/{id}/status"].patch,
       openApiDocument.paths["/api/requests/{id}/reports"].post,
       openApiDocument.paths["/api/telemetry"].post,
+      openApiDocument.paths["/api/users/{id}/role"].patch,
+      openApiDocument.paths["/api/technicians/{id}/skills"].post,
     ];
 
     for (const operation of protectedOperations) {
