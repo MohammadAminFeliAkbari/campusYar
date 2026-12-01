@@ -17,7 +17,7 @@ moreData/clientData/         Original GPS and activity datasets (Phase 2)
 
 The central app remains at the repository root to preserve existing source paths, migrations, and deployment behavior. Start it with `npm run dev` or `npm run dev:server`. Start the technician app independently with `npm run dev:technician`. They use `http://localhost:3000` and `http://localhost:3001` respectively.
 
-The technician login keeps the bearer token only in application memory and calls the central API. On logout or page reload it must authenticate again. Local browser storage is not used for credentials. Set `NEXT_PUBLIC_SERVER_API_URL` to the server API base URL when running across different hosts. Local development CORS permits only the technician app's localhost origins.
+The technician login keeps the bearer token only in application memory and calls the central API. On logout or page reload it must authenticate again. Local browser storage is not used for credentials. Set `NEXT_PUBLIC_SERVER_API_URL` to the reachable server API base URL when opening the technician app from another device. Local development CORS permits origins on port 3001; in production, add the technician app's exact origin to the comma-separated `TECHNICIAN_CLIENT_ORIGINS` setting in the server `.env`.
 
 ## Offline synchronization (Phase 3)
 

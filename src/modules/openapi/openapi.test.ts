@@ -26,7 +26,7 @@ describe("OpenAPI document", () => {
       "/api/telemetry/batch": { post: expect.any(Object) },
       "/api/telemetry/me": { get: expect.any(Object) },
       "/api/auth/logout": { post: expect.any(Object) },
-      "/api/skills": { get: expect.any(Object) },
+      "/api/skills": { get: expect.any(Object), post: expect.any(Object) },
       "/api/users/{id}/role": { patch: expect.any(Object) },
     });
   });
@@ -60,6 +60,7 @@ describe("OpenAPI document", () => {
       openApiDocument.paths["/api/telemetry"].post,
       openApiDocument.paths["/api/users/{id}/role"].patch,
       openApiDocument.paths["/api/technicians/{id}/skills"].post,
+      openApiDocument.paths["/api/skills"].post,
     ];
 
     for (const operation of protectedOperations) {
