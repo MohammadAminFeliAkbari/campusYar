@@ -18,7 +18,6 @@
 /out/
 /src/generated/prisma/
 
-/moreData
 # production
 /build
 
