@@ -37,14 +37,19 @@ function parseCsvRow(line: string): string[] {
 
 export async function* readGpsCsv(stream: ReadableStream<Uint8Array>): AsyncGenerator<GPSRecord> {
   let headers: string[] | undefined;
+  let lineNumber = 1;
   for await (const line of readLines(stream)) {
+    lineNumber++;
     if (!headers) { headers = parseCsvRow(line).map((header) => header.trim()); continue; }
     if (!line.trim()) continue;
     const values = parseCsvRow(line);
     const row = Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]));
     const latitude = Number(row.latitude); const longitude = Number(row.longitude);
-    if (!row.id || !row.track_id || !row.time || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
-    yield { timestamp: `${row.time.replace(" ", "T")}-03:00`, latitude, longitude, sourceRecordId: row.id, trackId: row.track_id, simulated: false };
+    const timestampValid = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(row.time) && !Number.isNaN(Date.parse(`${row.time.replace(" ", "T")}Z`));
+    if (!row.id || !row.track_id || !timestampValid || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      throw new Error(`Invalid GPS source row ${lineNumber} (record ${row.id || "unknown"}): missing or out-of-range required fields`);
+    }
+    yield { timestamp: row.time, latitude, longitude, sourceRecordId: row.id, trackId: row.track_id, simulated: false };
   }
 }
 
@@ -55,7 +60,7 @@ export async function* readAccelerometerText(stream: ReadableStream<Uint8Array>,
     sample++;
     const axes = line.trim().split(/\s+/).map(Number);
     if (axes.length !== 3 || axes.some((axis) => !Number.isFinite(axis))) throw new Error(`Invalid acceleration sample ${sample}`);
-    yield { timestampMs: Math.round((sample - 1) * 1000 / samplingHz), timeBasis: "derived_replay_relative_from_50Hz_sampling_rate", x: axes[0]!, y: axes[1]!, z: axes[2]!, sourceRecordId: `acc_exp${String(experiment).padStart(2, "0")}_user${String(user).padStart(2, "0")}:${sample}`, sourceSampleNumber: sample, simulated: false, simulatedSensorMissing: false, simulation: { batteryLevel: 100, temperatureC: 25, missingSensorInterval: false } };
+    yield { timestampMs: Math.round((sample - 1) * 1000 / samplingHz), timeBasis: "derived_replay_relative_from_50Hz_sampling_rate", x: axes[0]!, y: axes[1]!, z: axes[2]!, sourceRecordId: `acc_exp${String(experiment).padStart(2, "0")}_user${String(user).padStart(2, "0")}:${sample}`, sourceSampleNumber: sample, originalTimestamp: null, simulated: false };
   }
 }
 

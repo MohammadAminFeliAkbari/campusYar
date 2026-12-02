@@ -41,12 +41,7 @@ for await (const line of lines(path.join(haptDir, chosen.file))) {
     sourceRecordId: `acc_exp${String(chosen.experiment).padStart(2, "0")}_user${String(chosen.user).padStart(2, "0")}:${lineNumber}`,
     sourceSampleNumber: lineNumber,
     simulated: false,
-    simulatedSensorMissing: offset >= 200 && offset < 205,
-    simulation: {
-      batteryLevel: Number((22 - offset * 0.008).toFixed(1)),
-      temperatureC: Number((31 + Math.sin(offset / 45) * 0.7).toFixed(1)),
-      missingSensorInterval: offset >= 200 && offset < 205,
-    },
+    simulatedSensorMissing: false,
   });
 }
 if (accelerometer.length !== chosen.sampleCount) throw new Error(`Expected ${chosen.sampleCount} accelerometer rows, read ${accelerometer.length}`);
@@ -61,41 +56,23 @@ for await (const line of lines(path.join(gpsDir, "go_track_trackspoints.csv"))) 
 }
 const gpsRows = gpsRowsByTrack.get("30");
 if (gpsRows.length < 2) throw new Error("Selected real GPS route has insufficient points");
-const gps = gpsRows.map((row, index) => ({
-  timestamp: `${row.time.replace(" ", "T")}-03:00`,
+const gps = gpsRows.map((row) => ({
+  timestamp: row.time,
   latitude: Number(row.latitude),
   longitude: Number(row.longitude),
-  accuracyM: 12 + (index % 8) * 3,
-  accuracySource: "simulated",
   sourceRecordId: row.id,
   trackId: row.track_id,
   simulated: false,
-  simulation: {
-    batteryLevel: Number((24 - (index / gpsRows.length) * 8).toFixed(1)),
-    temperatureC: Number((32 + Math.sin(index / 30)).toFixed(1)),
-    batteryAndTemperatureSource: "simulated",
-  },
 }));
-const gpsRoutes = { "30": gps, "41": gpsRowsByTrack.get("41").map((row, index) => ({
-  timestamp: `${row.time.replace(" ", "T")}-03:00`, latitude: Number(row.latitude), longitude: Number(row.longitude), accuracyM: 12 + (index % 8) * 3, accuracySource: "simulated", sourceRecordId: row.id, trackId: row.track_id, simulated: false,
-  simulation: { batteryLevel: Number((24 - (index / gpsRowsByTrack.get("41").length) * 8).toFixed(1)), temperatureC: Number((32 + Math.sin(index / 30)).toFixed(1)), batteryAndTemperatureSource: "simulated" },
+const gpsRoutes = { "30": gps, "41": gpsRowsByTrack.get("41").map((row) => ({
+  timestamp: row.time, latitude: Number(row.latitude), longitude: Number(row.longitude), sourceRecordId: row.id, trackId: row.track_id, simulated: false,
 })) };
-const sourceJump = gps[80];
-const jump = {
-  ...sourceJump,
-  timestamp: new Date(new Date(sourceJump.timestamp).getTime() + 1_000).toISOString(),
-  latitude: Number((sourceJump.latitude + 0.025).toFixed(7)),
-  longitude: Number((sourceJump.longitude + 0.025).toFixed(7)),
-  sourceRecordId: `simulated-jump-after-${sourceJump.sourceRecordId}`,
-  simulated: true,
-  simulation: { ...sourceJump.simulation, kind: "artificial_gps_jump", timestampSource: "derived_from_source_timestamp_plus_1s" },
-};
 
 const prepared = {
   schemaVersion: 1,
   generatedAt: "deterministic",
   sources: {
-    gps: { dataset: "UCI GPS Trajectories #354", file: "go_track_trackspoints.csv", metadataFile: "go_track_tracks.csv", license: "CC BY 4.0", sourceTimezone: "GMT-3", accuracyM: "simulated; source file has no accuracy column" },
+    gps: { dataset: "UCI GPS Trajectories #354", file: "go_track_trackspoints.csv", metadataFile: "go_track_tracks.csv", license: "CC BY 4.0", timestamp: "source local date/time string; timezone not specified", accuracyM: "not present in source" },
     accelerometer: { dataset: "UCI Smartphone-Based Recognition of Human Activities and Postural Transitions #341", file: chosen.file, labelsFile: "RawData/labels.txt", samplingHz: 50, axes: ["x", "y", "z"], units: "g", timestamp: "not present in raw sample file; replay-relative offsets derived at 50 Hz", license: "CC BY 4.0" },
   },
   selections: {
@@ -105,7 +82,6 @@ const prepared = {
   accelerometer,
   gps,
   gpsRoutes,
-  simulatedGpsJump: jump,
 };
 await fs.mkdir(outDir, { recursive: true });
 await fs.writeFile(path.join(outDir, "prepared-datasets.json"), `${JSON.stringify(prepared)}\n`);

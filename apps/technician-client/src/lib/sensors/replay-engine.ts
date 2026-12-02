@@ -10,6 +10,7 @@ export class ReplayEngine<T> {
   constructor(private readonly records: readonly T[], private readonly options: ReplayOptions<T>) {}
   snapshot(): ReplaySnapshot<T> { return { status: this.status, index: this.index, progress: this.records.length ? this.index / this.records.length : 0, speed: this.speed, ...(this.index > 0 ? { current: this.records[this.index - 1] } : {}) }; }
   setSpeed(speed: number) { if (!Number.isFinite(speed) || speed < 0.25 || speed > 16) throw new RangeError("Replay speed must be from 0.25× to 16×"); this.speed = speed; this.emit(); }
+  seek(index: number) { if (!Number.isInteger(index) || index < 0 || index > this.records.length) throw new RangeError("Replay position is outside the loaded chunk"); this.clearTimer(); this.index = index; this.emit(); }
   start() { if (this.status === "playing") return; if (this.status === "completed" || this.status === "stopped") this.index = 0; this.status = "playing"; this.emit(); void this.tick(); }
   pause() { if (this.status !== "playing") return; this.clearTimer(); this.status = "paused"; this.emit(); }
   resume() { if (this.status === "paused") { this.status = "playing"; this.emit(); void this.tick(); } }

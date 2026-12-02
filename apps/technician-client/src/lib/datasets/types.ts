@@ -6,13 +6,19 @@ export interface GPSRecord {
   accuracySource?: "original" | "simulated";
   sourceRecordId: string;
   trackId: string;
+  /** Source data are recorded measurements; only their playback is simulated. */
   simulated: boolean;
-  simulation?: Record<string, unknown>;
+  replayTimestamp?: string;
+  sourceOrder?: number;
+  simulation?: { batteryLevel?: number; temperatureC?: number; [key: string]: unknown };
 }
 
 export type SensorActivity = "STATIONARY" | "WALKING" | "UNCERTAIN" | "MISSING_DATA";
 export interface AccelerometerRecord {
   timestampMs: number;
+  /** No wall-clock timestamp exists in HAPT raw accelerometer files. */
+  originalTimestamp?: null;
+  replayTimestamp?: string;
   timeBasis: "derived_replay_relative_from_50Hz_sampling_rate";
   x: number;
   y: number;
@@ -22,9 +28,10 @@ export interface AccelerometerRecord {
   activityCategory?: SensorActivity;
   sourceRecordId: string;
   sourceSampleNumber: number;
+  sourceSampleEnd?: number;
   simulated: boolean;
-  simulatedSensorMissing: boolean;
-  simulation: { batteryLevel: number; temperatureC: number; missingSensorInterval: boolean };
+  simulatedSensorMissing?: boolean;
+  simulation?: { batteryLevel?: number; temperatureC?: number; missingSensorInterval?: boolean; valuesAreSimulated?: true };
 }
 
 export interface PreparedDatasets {
@@ -34,5 +41,5 @@ export interface PreparedDatasets {
   accelerometer: AccelerometerRecord[];
   gps: GPSRecord[];
   gpsRoutes?: Record<string, GPSRecord[]>;
-  simulatedGpsJump: GPSRecord;
+  simulatedGpsJump?: GPSRecord;
 }
