@@ -1,5 +1,6 @@
 import { authApi, TechnicianApiError, type TechnicianUser } from "../api/client";
 import { getOfflineDatabase } from "./database/offline-db";
+import { setNetworkState } from "./sync";
 
 export async function loadTechnicianSession(): Promise<{ user: TechnicianUser }> {
   const db = getOfflineDatabase();
@@ -8,10 +9,11 @@ export async function loadTechnicianSession(): Promise<{ user: TechnicianUser }>
     await cacheTechnicianProfile(result.user);
     return result;
   } catch (error) {
-    if (error instanceof TechnicianApiError && [401, 403].includes(error.status)) throw error;
+    setNetworkState(error instanceof TechnicianApiError && [401, 403].includes(error.status) ? "AUTH_REQUIRED" : typeof navigator !== "undefined" && !navigator.onLine ? "OFFLINE" : "SERVER_UNAVAILABLE");
     const active = await db.metadata.get("active-user") as { value?: string } | undefined;
     const cached = active?.value ? await db.userProfile.get(active.value) : undefined;
     if (cached) return { user: { id: cached.userId, email: cached.email, name: cached.name, role: cached.role as TechnicianUser["role"], technicianId: cached.technicianId } };
+    if (error instanceof TechnicianApiError && [401, 403].includes(error.status)) throw error;
     throw error;
   }
 }

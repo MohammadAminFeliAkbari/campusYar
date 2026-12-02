@@ -28,7 +28,7 @@ function scheduleRetry(operationId: string, delayMs: number, options: SyncOption
 
 export function getNetworkState() { return state; }
 export function subscribeNetworkState(listener: (state: NetworkState) => void) { stateListeners.add(listener); listener(state); return () => stateListeners.delete(listener); }
-function setNetworkState(next: NetworkState, notify?: (state: NetworkState) => void) { state = next; notify?.(next); for (const listener of stateListeners) listener(next); }
+export function setNetworkState(next: NetworkState, notify?: (state: NetworkState) => void) { state = next; notify?.(next); for (const listener of stateListeners) listener(next); }
 export async function setNetworkSimulation(simulation: NetworkSimulation) { await putOne("metadata", { id: "network-simulation", ...simulation }); }
 export async function getNetworkSimulation(): Promise<NetworkSimulation> { return (await getOne<NetworkSimulation & { id: string }>("metadata", "network-simulation")) ?? { mode: "NONE" }; }
 
@@ -177,6 +177,7 @@ async function updateMissionSyncState(missionId: string, state: "PENDING" | "FAI
 export function synchronize(options: SyncOptions): Promise<SyncSummary> {
   if (currentSync) return currentSync;
   const run = async () => {
+    const previousState = state;
     rerunRequested = false;
     const summary: SyncSummary = { processed: 0, synced: 0, retrying: 0, failed: 0, conflicts: 0 };
     setNetworkState("RECONNECTING", options.onState);
@@ -219,7 +220,7 @@ export function synchronize(options: SyncOptions): Promise<SyncSummary> {
       const latest = await getAll<PendingOperation & { id: string }>("operations");
       rerunRequested = latest.some((operation) => !initialIds.has(operation.operationId) && operation.state === "PENDING" && (!operation.nextAttemptAt || operation.nextAttemptAt <= Date.now()));
     }
-  if (state === "SYNCHRONIZING" || state === "RECONNECTING") setNetworkState("ONLINE", options.onState);
+  if (state === "SYNCHRONIZING" || state === "RECONNECTING") setNetworkState(previousState, options.onState);
     return summary;
   };
   currentSync = (async () => {
